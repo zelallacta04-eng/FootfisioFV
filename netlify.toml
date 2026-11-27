@@ -1,0 +1,10 @@
+[build]
+  command = "npm run build"
+  publish = "dist"
+  functions = "netlify/functions"
+
+[[redirects]]
+  from = "/api/nocodb/*"
+  to = "/.netlify/functions/nocodb/:splat"
+  status = 200
+  force = true
