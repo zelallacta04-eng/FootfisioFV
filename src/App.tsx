@@ -847,7 +847,7 @@ function LockScreen({ userName, userEmail, userRole, onUnlock, onLogout }: { use
 }
 
 // ─── Sitio público de la clínica ────────────────────────────────────────────
-function LandingPage({ onBook, onStaff }: { onBook: () => void; onStaff: () => void }) {
+function LandingPage({ onBook, onStaff, onRegister }: { onBook: () => void; onStaff: () => void; onRegister: () => void }) {
   const services = [
     { n:'Fisioterapia traumatológica', d:'Acompañamiento en lesiones musculares, articulares y recuperación postoperatoria.', img:'https://images.unsplash.com/photo-1576091160399-112ba8d25d1d?w=900&auto=format&fit=crop' },
     { n:'Rehabilitación deportiva', d:'Recuperación progresiva para volver a entrenar y practicar deporte con seguridad.', img:'https://images.unsplash.com/photo-1538805060514-97d9cc17730c?w=900&auto=format&fit=crop' },
@@ -858,7 +858,7 @@ function LandingPage({ onBook, onStaff }: { onBook: () => void; onStaff: () => v
   return <div className="public-site">
     <header className="public-header"><a className="brand" href="#inicio"><PulseLogo/><span>foot<span>fisio</span><small>CLÍNICA DE FISIOTERAPIA</small></span></a>
       <button className="mobile-menu" onClick={()=>setMenu(v=>!v)} aria-label="Abrir menú">☰</button>
-      <nav className={menu?'open':''}><a href="#servicios" onClick={()=>setMenu(false)}>Servicios</a><a href="#nosotros" onClick={()=>setMenu(false)}>Nosotros</a><a href="#equipo" onClick={()=>setMenu(false)}>Especialistas</a><a href="#contacto" onClick={()=>setMenu(false)}>Contacto</a><button className="btn-secondary" onClick={onStaff}>Acceso del personal</button><button className="btn-primary" onClick={onBook}>Reservar cita</button></nav>
+      <nav className={menu?'open':''}><a href="#servicios" onClick={()=>setMenu(false)}>Servicios</a><a href="#nosotros" onClick={()=>setMenu(false)}>Nosotros</a><a href="#equipo" onClick={()=>setMenu(false)}>Especialistas</a><a href="#contacto" onClick={()=>setMenu(false)}>Contacto</a><button className="btn-secondary" onClick={onRegister}>Crear cuenta</button><button className="btn-secondary" onClick={onStaff}>Acceso del personal</button><button className="btn-primary" onClick={onBook}>Reservar cita</button></nav>
     </header>
     <section id="inicio" className="hero-public"><div className="hero-copy"><span className="eyebrow">MOVIMIENTO · BIENESTAR · RECUPERACIÓN</span><h1>Vuelve a moverte.<br/><em>Vuelve a sentirte bien.</em></h1><p>En FootFisio te acompañamos con atención fisioterapéutica personalizada, objetivos claros y un plan de recuperación adaptado a ti.</p><div className="hero-actions"><button className="btn-primary" onClick={onBook}>Reserva tu valoración <Ic.Arrow/></button><a href="#servicios">Conoce nuestros servicios</a></div><div className="hero-trust"><span>✓ Atención personalizada</span><span>✓ Plan según tu valoración</span><span>✓ Seguimiento de evolución</span></div></div><div className="hero-photo"><img src="https://images.unsplash.com/photo-1576091160550-2173dba999ef?w=1200&auto=format&fit=crop" alt="Atención de fisioterapia en clínica"/><div className="photo-note"><strong>Tu recuperación importa</strong><span>Un paso a la vez, contigo en cada etapa.</span></div></div></section>
     <section className="intro-strip"><div><strong>Atención centrada en la persona</strong><span>Escuchamos tus necesidades y construimos contigo el camino de recuperación.</span></div><div><strong>Objetivos claros</strong><span>Seguimiento de avances y adaptación del tratamiento.</span></div><div><strong>Movimiento con confianza</strong><span>Educación y ejercicio terapéutico para tu día a día.</span></div></section>
@@ -868,6 +868,59 @@ function LandingPage({ onBook, onStaff }: { onBook: () => void; onStaff: () => v
     <section className="cta-public"><div><span className="eyebrow">EMPIEZA HOY</span><h2>Da el primer paso hacia tu recuperación.</h2><p>Solicita una valoración y nuestro equipo se pondrá en contacto contigo para coordinar tu atención.</p></div><button onClick={onBook}>Solicitar una cita <Ic.Arrow/></button></section>
     <footer id="contacto" className="public-footer"><div className="footer-brand"><a className="brand" href="#inicio"><PulseLogo/><span>foot<span>fisio</span><small>CLÍNICA DE FISIOTERAPIA</small></span></a><p>Atención fisioterapéutica y rehabilitación centrada en cada persona.</p></div><div><h4>Explora</h4><a href="#servicios">Servicios</a><a href="#nosotros">Nosotros</a><a href="#equipo">Especialistas</a></div><div><h4>Contacto</h4><span>Teléfono: configurar número de la clínica</span><span>Correo: configurar correo de contacto</span><span>Dirección: configurar dirección de la clínica</span></div><div><h4>Atención</h4><span>Los horarios se confirman al solicitar la cita.</span><button className="footer-link" onClick={onBook}>Reservar una cita</button><button className="footer-link" onClick={onStaff}>Acceso del personal</button></div><div className="copyright">© {new Date().getFullYear()} FootFisio. Información de demostración: completa los datos reales de contacto antes de publicar.</div></footer>
   </div>
+}
+
+// ─── Registro de pacientes con verificación por correo ─────────────────────
+function RegistrationPage({ onBack }: { onBack: () => void }) {
+  const [name, setName] = useState('')
+  const [email, setEmail] = useState('')
+  const [phone, setPhone] = useState('')
+  const [password, setPassword] = useState('')
+  const [code, setCode] = useState('')
+  const [sent, setSent] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [message, setMessage] = useState('')
+  const [verified, setVerified] = useState(false)
+  const sendCode = async (e: React.FormEvent) => {
+    e.preventDefault(); setBusy(true); setMessage('')
+    try {
+      const r = await fetch('/api/auth/send-code', { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({name,email,phone,password}) })
+      const data = await r.json()
+      if (!r.ok) throw new Error(data.error || 'No se pudo enviar el código.')
+      setSent(true); setMessage('Código enviado. Revisa tu Gmail, incluida la carpeta de spam.')
+    } catch (err:any) { setMessage(err.message || 'Error enviando el código.') }
+    finally { setBusy(false) }
+  }
+  const verifyCode = async (e: React.FormEvent) => {
+    e.preventDefault(); setBusy(true); setMessage('')
+    try {
+      const r = await fetch('/api/auth/verify-code', { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({email,code}) })
+      const data = await r.json()
+      if (!r.ok) throw new Error(data.error || 'Código inválido.')
+      setVerified(true); setMessage('¡Correo verificado y cuenta creada! El registro se completó correctamente.')
+    } catch (err:any) { setMessage(err.message || 'Error verificando el código.') }
+    finally { setBusy(false) }
+  }
+  return <div style={{minHeight:'100vh',display:'flex',alignItems:'center',justifyContent:'center',padding:24,background:'linear-gradient(135deg,#162d20,#1a3d2b 60%,#0d1f15)'}}>
+    <div style={{width:'100%',maxWidth:480,background:'#f0f4f1',borderRadius:18,padding:32,boxShadow:'0 20px 60px rgba(0,0,0,.25)'}}>
+      <div style={{display:'flex',alignItems:'center',gap:12,marginBottom:24}}><PulseLogo/><div style={{fontSize:22,fontWeight:700,color:'#162d20'}}>foot<span style={{color:'#2d6a4f'}}>fisio</span><div style={{fontSize:10,color:'#6b8c78',letterSpacing:'.12em'}}>CREAR CUENTA DE PACIENTE</div></div></div>
+      {verified ? <><h2 style={{color:'#162d20'}}>Cuenta verificada</h2><p style={{color:'#2d6a4f'}}>{message}</p><button className="btn-primary" onClick={onBack}>Volver a FootFisio</button></> : <>
+      <h1 style={{fontSize:28,color:'#162d20',margin:'0 0 8px'}}>Crear cuenta</h1><p style={{color:'#6b8c78',lineHeight:1.6}}>Registrate y verifica tu correo con un código que enviaremos a tu Gmail.</p>
+      {!sent ? <form onSubmit={sendCode} style={{display:'flex',flexDirection:'column',gap:14}}>
+        <label>Nombre completo<input value={name} onChange={e=>setName(e.target.value)} required minLength={3} placeholder="Nombre y apellidos"/></label>
+        <label>Correo Gmail<input type="email" value={email} onChange={e=>setEmail(e.target.value)} required placeholder="tu@gmail.com"/></label>
+        <label>Teléfono<input value={phone} onChange={e=>setPhone(e.target.value)} required placeholder="Número de contacto"/></label>
+        <label>Contraseña<input type="password" value={password} onChange={e=>setPassword(e.target.value)} required minLength={8} placeholder="Mínimo 8 caracteres"/></label>
+        <button className="btn-primary" type="submit" disabled={busy}>{busy?'Enviando…':'Enviar código de verificación'}</button>
+      </form> : <form onSubmit={verifyCode} style={{display:'flex',flexDirection:'column',gap:14}}>
+        <p style={{color:'#6b8c78'}}>Enviamos un código de 6 dígitos a <strong>{email}</strong>.</p><label>Código de verificación<input inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={code} onChange={e=>setCode(e.target.value.replace(/\D/g,''))} required placeholder="000000"/></label>
+        <button className="btn-primary" type="submit" disabled={busy}>{busy?'Verificando…':'Verificar y crear cuenta'}</button><button className="btn-secondary" type="button" disabled={busy} onClick={()=>{setSent(false);setMessage('')}}>Volver a los datos</button>
+      </form>}
+      {message && <p role="status" style={{marginTop:16,padding:12,borderRadius:8,background:'#e1f2e8',color:'#24543a'}}>{message}</p>}
+      </>}
+      <button className="btn-secondary" style={{marginTop:20}} onClick={onBack}>Volver</button>
+      <p style={{fontSize:11,color:'#6b8c78',marginTop:20}}>Protege tu contraseña. No compartas el código de verificación.</p>
+    </div></div>
 }
 
 // ─── Public booking ────────────────────────────────────────────────────────
@@ -1596,6 +1649,7 @@ export default function App() {
   const [isLoggedIn, setIsLoggedIn] = useState(false)
   const [entryRole, setEntryRole] = useState<EntryRole | null>(null)
   const [showAccessChoice, setShowAccessChoice] = useState(false)
+  const [showRegistration, setShowRegistration] = useState(false)
   const [userName, setUserName] = useState('')
   const [userRole, setUserRole] = useState<Role>('therapist')
   const [userEmail, setUserEmail] = useState('')
@@ -1669,11 +1723,12 @@ export default function App() {
     }
   }, [isLoggedIn, isLocked])
 
+  if (!isLoggedIn && showRegistration) return <RegistrationPage onBack={() => setShowRegistration(false)} />
   if (!isLoggedIn && !entryRole && showAccessChoice) {
     return <AccessChoice onSelect={setEntryRole} onBack={() => setShowAccessChoice(false)} />
   }
   if (!isLoggedIn && !entryRole) {
-    return <LandingPage onBook={() => setEntryRole('patient')} onStaff={() => setShowAccessChoice(true)} />
+    return <LandingPage onBook={() => setEntryRole('patient')} onStaff={() => setShowAccessChoice(true)} onRegister={() => setShowRegistration(true)} />
   }
   if (!isLoggedIn && entryRole === 'patient') {
     return <PublicBooking onBack={() => setEntryRole(null)} existingAppointments={appointments} onBook={appointment => {

@@ -78,3 +78,7 @@ Para desarrollar con Vite y probar el proxy de Pages Functions, usa Wrangler Pag
 - Recepción: `c.lopez@footfisio.com` / `carmen123`
 
 Estas cuentas son únicamente para demostración. Cambia o elimina las credenciales antes de cualquier despliegue público.
+
+## Registro de pacientes por correo
+
+Se añadió un formulario de creación de cuentas y verificación mediante código de seis dígitos enviado por Resend. Revisa `CONFIGURAR_REGISTRO_GMAIL.md` para configurar Resend y Cloudflare KV. El registro requiere configuración de los servicios; no funciona con las claves vacías. El módulo de verificación todavía no constituye una sesión de autenticación completa ni vincula automáticamente las cuentas al portal de citas.
