@@ -1,5 +1,5 @@
 // El navegador solo conoce el Base ID. El token se guarda como secreto en Cloudflare Pages
-// y se inyecta mediante functions/api/nocodb/[[path]].ts (o el proxy de Vite en local).
+// y se inyecta mediante netlify/functions/nocodb.mts (o el proxy de Vite en local).
 export const NOCODB_URL = '/api/nocodb'
 // El token solo lo maneja el proxy del servidor; nunca el navegador.
 export const NOCODB_API_TOKEN = ''
