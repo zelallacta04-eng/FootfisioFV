@@ -117,8 +117,18 @@ export default async (request: Request) => {
   if (!apiToken || !baseId || !tableId) return json(503, { error: 'Falta configurar el servicio de usuarios en el servidor.' })
   const upstream = (Netlify.env.get('NOCODB_UPSTREAM_URL') || 'https://app.nocodb.com').replace(/\/$/, '')
   const params = new URLSearchParams({ where: `(Correo,eq,${email})`, pageSize: '1' })
-  const response = await fetch(`${upstream}/api/v3/data/${encodeURIComponent(baseId)}/${encodeURIComponent(tableId)}/records?${params.toString()}`, { headers: { 'xc-token': apiToken, accept: 'application/json' } })
-  if (!response.ok) return json(502, { error: 'No se pudo validar el usuario en el servicio de datos.' })
+  let response: Response
+  try {
+    response = await fetch(`${upstream}/api/v3/data/${encodeURIComponent(baseId)}/${encodeURIComponent(tableId)}/records?${params.toString()}`, { headers: { 'xc-token': apiToken, accept: 'application/json' } })
+  } catch (error) {
+    console.error('[auth] No se pudo conectar con NocoDB:', error instanceof Error ? error.message : error, '| upstream:', upstream)
+    return json(502, { error: 'No se pudo validar el usuario en el servicio de datos.', motivo: 'sin-conexion' })
+  }
+  if (!response.ok) {
+    const detalle = (await response.text().catch(() => '')).slice(0, 300)
+    console.error('[auth] NocoDB respondió', response.status, '| base:', baseId, '| tabla:', tableId, '|', detalle)
+    return json(502, { error: 'No se pudo validar el usuario en el servicio de datos.', motivo: `nocodb-${response.status}` })
+  }
   const data: any = await response.json()
   const record = (data.records || []).find((r: any) => String(r.fields?.Correo || '').toLowerCase() === email)
   const fields = record?.fields || {}
