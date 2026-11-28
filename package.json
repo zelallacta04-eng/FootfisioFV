@@ -9,7 +9,8 @@
     "preview": "vite preview",
     "format": "oxfmt",
     "dev:netlify": "npx netlify-cli dev",
-    "test": "node --experimental-strip-types --test tests/*.test.mjs"
+    "test": "node --experimental-strip-types --test tests/*.test.mjs",
+    "start": "node --experimental-strip-types server.mjs"
   },
   "dependencies": {
     "react": "^19.0.0",
@@ -26,5 +27,8 @@
     "tailwindcss": "^4.0.0",
     "typescript": "^5.7.0",
     "vite": "^8.0.5"
+  },
+  "engines": {
+    "node": ">=22.6"
   }
 }

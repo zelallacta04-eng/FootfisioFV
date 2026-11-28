@@ -5,7 +5,9 @@ export class NocoDbDao {
   private readonly base: string
   private readonly token: string
   private readonly upstream: string
-  constructor(private readonly tableId: string) {
+  private readonly tableId: string
+  constructor(tableId: string) {
+    this.tableId = tableId
     this.base = Netlify.env.get('NOCODB_BASE_ID') || ''
     this.token = Netlify.env.get('NOCODB_API_TOKEN') || ''
     this.upstream = (Netlify.env.get('NOCODB_UPSTREAM_URL') || 'https://app.nocodb.com').replace(/\/$/, '')

@@ -3,7 +3,8 @@ import type { ClinicalService } from '../services/clinical.service.ts'
 const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { 'content-type':'application/json; charset=utf-8', 'cache-control':'no-store', 'x-content-type-options':'nosniff' } })
 const id = (v?: string) => v && /^\d+$/.test(v) ? Number(v) : NaN
 export class ClinicalController {
-  constructor(private service: ClinicalService) {}
+  private service: ClinicalService
+  constructor(service: ClinicalService) { this.service = service }
   async handle(request: Request, actor: ClinicalActor) {
     if (actor.role === 'receptionist') return json(403, { error:'Recepción no tiene acceso a historias clínicas.' })
     const url = new URL(request.url)

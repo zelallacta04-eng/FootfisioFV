@@ -7,7 +7,10 @@ const positiveId = (v: unknown) => Number.isSafeInteger(Number(v)) && Number(v) 
 const dateOk = (v: string) => /^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(Date.parse(`${v}T00:00:00Z`))
 
 export class ClinicService {
-  constructor(private patients: NocoDbDao, private appointments: NocoDbDao, private users: NocoDbDao) {}
+  private patients: NocoDbDao
+  private appointments: NocoDbDao
+  private users: NocoDbDao
+  constructor(patients: NocoDbDao, appointments: NocoDbDao, users: NocoDbDao) { this.patients = patients; this.appointments = appointments; this.users = users }
   async listPatients() { return (await this.patients.list()).map(r => ({ id: r.id, ...r.fields })) }
   async createPatient(input: PatientInput) {
     const nombres = clean(input.nombres), apellidos = clean(input.apellidos), correo = clean(input.correo).toLowerCase()

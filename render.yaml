@@ -1,0 +1,21 @@
+services:
+  - type: web
+    name: footfisio
+    runtime: node
+    plan: free
+    buildCommand: npm ci --include=dev && npm run build
+    startCommand: npm start
+    healthCheckPath: /
+    envVars:
+      - key: NODE_VERSION
+        value: 22
+      - key: NOCODB_UPSTREAM_URL
+        value: https://app.nocodb.com
+      - key: NOCODB_API_TOKEN
+        sync: false
+      - key: NOCODB_BASE_ID
+        sync: false
+      - key: AUTH_USERS_TABLE_ID
+        sync: false
+      - key: AUTH_SESSION_SECRET
+        generateValue: true
