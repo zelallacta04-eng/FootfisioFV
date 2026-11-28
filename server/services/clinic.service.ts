@@ -1,0 +1,78 @@
+import { NocoDbDao } from '../dao/nocodb.dao.ts'
+import type { AppointmentInput, PatientInput, SpecialistInput } from '../models/clinic.ts'
+
+const clean = (v: unknown) => typeof v === 'string' ? v.trim() : ''
+const validEmail = (v: string) => !v || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v)
+const positiveId = (v: unknown) => Number.isSafeInteger(Number(v)) && Number(v) > 0
+const dateOk = (v: string) => /^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(Date.parse(`${v}T00:00:00Z`))
+
+export class ClinicService {
+  constructor(private patients: NocoDbDao, private appointments: NocoDbDao, private users: NocoDbDao) {}
+  async listPatients() { return (await this.patients.list()).map(r => ({ id: r.id, ...r.fields })) }
+  async createPatient(input: PatientInput) {
+    const nombres = clean(input.nombres), apellidos = clean(input.apellidos), correo = clean(input.correo).toLowerCase()
+    if (nombres.length < 2 || nombres.length > 80 || apellidos.length < 2 || apellidos.length > 100) throw new Error('Nombres y apellidos son obligatorios y deben tener una longitud válida.')
+    if (!validEmail(correo)) throw new Error('El correo electrónico no es válido.')
+    if (input.fechaNacimiento && (!dateOk(input.fechaNacimiento) || new Date(input.fechaNacimiento) > new Date())) throw new Error('La fecha de nacimiento no es válida.')
+    const fields = { Nombres: nombres, Apellidos: apellidos, 'Teléfono': clean(input.telefono) || null, Correo: correo || null, 'Fecha de nacimiento': input.fechaNacimiento || null, 'Condición': clean(input.condicion) || null, Estado: input.estado || 'Activo' }
+    return this.patients.create(fields)
+  }
+  async updatePatient(id: number, input: Partial<PatientInput>) {
+    if (!positiveId(id)) throw new Error('Identificador de paciente inválido.')
+    if (!(await this.patients.get(id))) throw new Error('Paciente no encontrado.')
+    const fields: Record<string, unknown> = {}
+    if (input.nombres !== undefined) { const v = clean(input.nombres); if (v.length < 2 || v.length > 80) throw new Error('Nombres inválidos.'); fields.Nombres = v }
+    if (input.apellidos !== undefined) { const v = clean(input.apellidos); if (v.length < 2 || v.length > 100) throw new Error('Apellidos inválidos.'); fields.Apellidos = v }
+    if (input.correo !== undefined) { const v = clean(input.correo).toLowerCase(); if (!validEmail(v)) throw new Error('Correo inválido.'); fields.Correo = v || null }
+    if (input.telefono !== undefined) fields['Teléfono'] = clean(input.telefono) || null
+    if (input.condicion !== undefined) fields['Condición'] = clean(input.condicion) || null
+    if (input.fechaNacimiento !== undefined) { if (input.fechaNacimiento && (!dateOk(input.fechaNacimiento) || new Date(input.fechaNacimiento) > new Date())) throw new Error('Fecha de nacimiento inválida.'); fields['Fecha de nacimiento'] = input.fechaNacimiento || null }
+    if (input.estado !== undefined) { if (!['Activo', 'Inactivo'].includes(input.estado)) throw new Error('Estado inválido.'); fields.Estado = input.estado }
+    if (!Object.keys(fields).length) throw new Error('No hay campos válidos para actualizar.')
+    await this.patients.update(id, fields); return { id, ...fields }
+  }
+  async deletePatient(id: number) {
+    if (!positiveId(id)) throw new Error('Identificador inválido.')
+    const linked = (await this.appointments.list()).some(r => Number((r.fields.Paciente as any)?.[0]?.id ?? r.fields.Paciente) === id && !['Cancelada'].includes(String(r.fields.Estado)))
+    if (linked) throw new Error('No se puede eliminar: el paciente tiene citas asociadas. Desactívalo en su lugar.')
+    if (!(await this.patients.get(id))) throw new Error('Paciente no encontrado.')
+    await this.patients.delete(id); return { id, deleted: true }
+  }
+  async listAppointments() { return (await this.appointments.list()).map(r => ({ id: r.id, ...r.fields })) }
+  async createAppointment(input: AppointmentInput) {
+    if (!positiveId(input.pacienteId) || !positiveId(input.especialistaId)) throw new Error('Selecciona un paciente y un especialista válidos.')
+    if (!(await this.patients.get(input.pacienteId))) throw new Error('El paciente seleccionado no existe.')
+    const specialist = await this.users.get(input.especialistaId)
+    if (!specialist || !['Fisioterapeuta', 'therapist'].includes(String(specialist.fields.Rol))) throw new Error('El especialista seleccionado no existe o no es fisioterapeuta.')
+    const date = new Date(input.fechaHora)
+    if (Number.isNaN(date.getTime()) || date.getTime() < Date.now() - 60000) throw new Error('La fecha y hora de la cita no son válidas.')
+    if (!Number.isInteger(input.duracionMinutos) || input.duracionMinutos < 15 || input.duracionMinutos > 240) throw new Error('La duración debe estar entre 15 y 240 minutos.')
+    const motivo = clean(input.motivo); if (motivo.length < 3 || motivo.length > 300) throw new Error('El motivo debe tener entre 3 y 300 caracteres.')
+    const end = date.getTime() + input.duracionMinutos * 60000
+    const existing = await this.appointments.list()
+    const conflict = existing.some(r => {
+      const f = r.fields; if (String(f.Estado) === 'Cancelada' || Number((f.Especialista as any)?.[0]?.id ?? f.Especialista) !== input.especialistaId) return false
+      const start = new Date(String(f['Fecha y hora'])).getTime(); const duration = Number(f.Duración || 3000) / 60 * 1000
+      return Number.isFinite(start) && date.getTime() < start + duration && end > start
+    })
+    if (conflict) throw new Error('El especialista ya tiene una cita en ese horario.')
+    return this.appointments.create({ Paciente: [{ id: input.pacienteId }], Especialista: [{ id: input.especialistaId }], 'Fecha y hora': date.toISOString(), Duración: input.duracionMinutos * 60, Motivo: motivo, Estado: input.estado || 'Pendiente' })
+  }
+  async updateAppointment(id: number, input: Partial<AppointmentInput>) {
+    if (!positiveId(id)) throw new Error('Identificador de cita inválido.')
+    if (!(await this.appointments.get(id))) throw new Error('Cita no encontrada.')
+    const current = (await this.appointments.get(id))!.fields; const fields: Record<string, unknown> = {}
+    const patientId = input.pacienteId ?? Number((current.Paciente as any)?.[0]?.id ?? current.Paciente)
+    const specialistId = input.especialistaId ?? Number((current.Especialista as any)?.[0]?.id ?? current.Especialista)
+    if (input.pacienteId !== undefined) { if (!(await this.patients.get(patientId))) throw new Error('Paciente inexistente.'); fields.Paciente = [{ id: patientId }] }
+    if (input.especialistaId !== undefined) { const u = await this.users.get(specialistId); if (!u || !['Fisioterapeuta','therapist'].includes(String(u.fields.Rol))) throw new Error('Especialista inválido.'); fields.Especialista = [{ id: specialistId }] }
+    if (input.fechaHora !== undefined) { const d = new Date(input.fechaHora); if (Number.isNaN(d.getTime())) throw new Error('Fecha inválida.'); fields['Fecha y hora'] = d.toISOString() }
+    if (input.duracionMinutos !== undefined) { if (!Number.isInteger(input.duracionMinutos) || input.duracionMinutos < 15 || input.duracionMinutos > 240) throw new Error('Duración inválida.'); fields.Duración = input.duracionMinutos * 60 }
+    if (input.motivo !== undefined) { const v = clean(input.motivo); if (v.length < 3 || v.length > 300) throw new Error('Motivo inválido.'); fields.Motivo = v }
+    if (input.estado !== undefined) { if (!['Pendiente','Confirmada','Cancelada','Completada'].includes(input.estado)) throw new Error('Estado inválido.'); fields.Estado = input.estado }
+    if (!Object.keys(fields).length) throw new Error('No hay campos para actualizar.')
+    await this.appointments.update(id, fields); return { id, ...fields }
+  }
+  async deleteAppointment(id: number) { if (!positiveId(id)) throw new Error('Identificador inválido.'); if (!(await this.appointments.get(id))) throw new Error('Cita no encontrada.'); await this.appointments.delete(id); return { id, deleted: true } }
+  async listSpecialists() { return (await this.users.list()).filter(r => ['Fisioterapeuta','therapist'].includes(String(r.fields.Rol)) && ['Activo','active',true,1].includes(r.fields.Estado as any)).map(r => ({ id: r.id, nombre: r.fields.Nombre, correo: r.fields.Correo, especialidad: r.fields.Especialidad, estado: r.fields.Estado })) }
+}

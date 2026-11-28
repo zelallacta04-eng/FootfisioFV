@@ -8,3 +8,31 @@
   to = "/.netlify/functions/nocodb/:splat"
   status = 200
   force = true
+[[redirects]]
+  from = "/api/auth/*"
+  to = "/.netlify/functions/auth/:splat"
+  status = 200
+  force = true
+[[redirects]]
+  from = "/api/clinic/*"
+  to = "/.netlify/functions/clinic/:splat"
+  status = 200
+  force = true
+
+[[redirects]]
+  from = "/api/clinical/*"
+  to = "/.netlify/functions/clinical/:splat"
+  status = 200
+  force = true
+
+[[redirects]]
+  from = "/api/public/appointments"
+  to = "/.netlify/functions/public-appointments"
+  status = 200
+  force = true
+
+[[redirects]]
+  from = "/api/public/specialists"
+  to = "/.netlify/functions/public-specialists"
+  status = 200
+  force = true

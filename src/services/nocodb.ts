@@ -185,14 +185,16 @@ const deFila: Record<Modulo, (id: number, f: Fields) => Item> = {
 }
 
 // ─── Carga inicial ──────────────────────────────────────────────────────────
-export async function cargarTodo(): Promise<Partial<Record<Modulo, Item[]>> & { maxId: number }> {
-  if (!NOCODB_CONFIGURADO) return { maxId: 0 }
-  await resolverTablas()
+export async function cargarTodo(role: 'admin' | 'therapist' | 'receptionist' = 'admin'): Promise<Partial<Record<Modulo, Item[]>> & { maxId: number }> {
+  if (!NOCODB_CONFIGURADO) return { users: [], patients: [], appointments: [], payments: [], history: [], sequences: [], maxId: 0 }
+  if (role === 'admin') await resolverTablas()
   const filas = {} as Record<Modulo, any[]>
-  for (const m of Object.keys(TABLAS) as Modulo[]) {
+  const permitidos: Modulo[] = ['users', 'patients', 'appointments', ...(role === 'admin' || role === 'receptionist' ? ['payments' as Modulo] : []), ...(role === 'admin' || role === 'therapist' ? ['history' as Modulo, 'sequences' as Modulo] : [])]
+  for (const m of permitidos) {
     try { filas[m] = await listar(m) } catch (e: any) { throw new Error(`Tabla ${TABLAS[m]}: ${e.message}`) }
   }
-  if ((Object.keys(filas) as Modulo[]).every(m => filas[m].length === 0)) return { maxId: 0 } // base nueva: se suben los datos de demostración
+  for (const m of Object.keys(TABLAS) as Modulo[]) if (!filas[m]) filas[m] = []
+  // Una base vacía permanece vacía: nunca se insertan automáticamente pacientes o pagos ficticios.
 
   const datos: Partial<Record<Modulo, Item[]>> = {}
   datos.users = filas.users.map(r => deFila.users(r.id, r.fields || {}))

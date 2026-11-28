@@ -1,17 +1,18 @@
+import ClinicalRecordsPage from './ClinicalRecordsPage'
 import { useState, useEffect } from 'react'
-import { cargarTodo, sincronizar, registrarEtiquetasDoctor, NOCODB_CONFIGURADO, type Modulo } from './services/nocodb'
+import { cargarTodo, sincronizar, NOCODB_CONFIGURADO, type Modulo } from './services/nocodb'
 
 // ─── Types ─────────────────────────────────────────────────────────────────
 
 type Page = 'login' | 'inicio' | 'agenda' | 'pacientes' | 'historial' | 'pagos' | 'reportes' | 'usuarios' | 'secuencias' | 'configuracion' | 'arquitectura'
 type Role = 'admin' | 'therapist' | 'receptionist'
 type EntryRole = 'patient' | Role
-type LoginState = 'idle' | 'success' | 'wrong-password' | 'user-not-found' | 'locked'
+type LoginState = 'idle' | 'success' | 'wrong-password' | 'user-not-found' | 'locked' | 'unavailable'
 type AppointmentStatus = 'Atendida' | 'Confirmada' | 'En espera' | 'Cancelada'
 type PaymentStatus = 'Pagado' | 'Pendiente' | 'Vencido'
 type ActiveStatus = 'Activo' | 'Inactivo'
 
-interface Appointment { id: number; date?: string; time: string; duration: string; patient: string; email?: string; phone?: string; initials: string; color: string; treatment: string; doctor: string; status: AppointmentStatus }
+interface Appointment { id: number; date?: string; time: string; duration: string; patient: string; email?: string; phone?: string; initials: string; color: string; treatment: string; doctor: string; status: AppointmentStatus; privacyAccepted?: boolean; website?: string }
 interface Patient { id: number; name: string; initials: string; color: string; age: number; phone: string; email: string; condition: string; doctor: string; status: ActiveStatus; lastVisit: string }
 interface Payment { id: number; patient: string; concept: string; amount: number; date: string; status: PaymentStatus; method: string }
 interface HistoryEntry { id: number; patient: string; date: string; diagnosis: string; treatment: string; doctor: string; session: number; notes: string }
@@ -20,12 +21,7 @@ interface Sequence { id: number; name: string; sessions: number; duration: strin
 
 // ─── Auth ──────────────────────────────────────────────────────────────────
 
-const VALID_CREDENTIALS = [
-  { email: 'admin@footfisio.com', password: 'admin123', name: 'Administrador', role: 'admin' as Role },
-  { email: 'e.ruiz@footfisio.com', password: 'elena123', name: 'Dra. Elena Ruiz', role: 'therapist' as Role },
-  { email: 'd.ortega@footfisio.com', password: 'daniel123', name: 'Dr. Daniel Ortega', role: 'therapist' as Role },
-  { email: 'c.lopez@footfisio.com', password: 'carmen123', name: 'Carmen López', role: 'receptionist' as Role },
-]
+// La autenticación se realiza exclusivamente en /api/auth mediante cookie HttpOnly.
 
 // ─── Initial Data ──────────────────────────────────────────────────────────
 
@@ -312,7 +308,7 @@ function PatientForm({ initial, onSave, onClose }: {
           <FormField label="Edad"><input type="number" value={form.age} onChange={e => set('age', e.target.value)} placeholder="Años" min="0" max="120" /></FormField>
         </FormRow>
         <FormRow>
-          <FormField label="Teléfono"><input type="text" value={form.phone} onChange={e => set('phone', e.target.value)} placeholder="+34 600 000 000" /></FormField>
+          <FormField label="Teléfono"><input type="text" value={form.phone} onChange={e => set('phone', e.target.value)} placeholder="+51 999 999 999" /></FormField>
           <FormField label="Correo electrónico"><input type="email" value={form.email} onChange={e => set('email', e.target.value)} placeholder="correo@email.com" /></FormField>
         </FormRow>
         <FormField label="Condición / Motivo de consulta"><input type="text" value={form.condition} onChange={e => set('condition', e.target.value)} placeholder="Ej. Lumbalgia mecánica" /></FormField>
@@ -456,7 +452,7 @@ function UserForm({ initial, onSave, onClose }: {
         </FormField>
         <FormRow>
           <FormField label="Correo electrónico"><input type="email" value={form.email} onChange={e => set('email', e.target.value)} placeholder="correo@footfisio.com" /></FormField>
-          <FormField label="Teléfono"><input type="text" value={form.phone} onChange={e => set('phone', e.target.value)} placeholder="+34 600 000 000" /></FormField>
+          <FormField label="Teléfono"><input type="text" value={form.phone} onChange={e => set('phone', e.target.value)} placeholder="+51 999 999 999" /></FormField>
         </FormRow>
         <FormField label="Estado">
           <select value={form.status} onChange={e => set('status', e.target.value)}>
@@ -666,36 +662,42 @@ function LoginPage({ role, onLogin, onBack }: { role: Role; onLogin: (name: stri
   const [attempts, setAttempts] = useState(0)
   const [loading, setLoading] = useState(false)
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
-    if (attempts >= 3) { setState('locked'); return }
+    if (loading || state === 'locked') return
     setLoading(true)
-    setTimeout(() => {
-      setLoading(false)
-      const user = VALID_CREDENTIALS.find(u => u.email === email.toLowerCase().trim() && u.role === role)
-      if (!user) { setState('user-not-found'); setAttempts(a => a+1) }
-      else if (user.password !== password) {
-        const na = attempts + 1; setAttempts(na)
-        setState(na >= 3 ? 'locked' : 'wrong-password')
-      } else {
-        setState('success')
-        setTimeout(() => onLogin(user.name, user.role, user.email), 1000)
+    setState('idle')
+    try {
+      const response = await fetch('/api/auth/login', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        credentials: 'same-origin', body: JSON.stringify({ email, password, role }),
+      })
+      const body = await response.json().catch(() => ({}))
+      if (!response.ok) {
+        setAttempts(a => a + 1)
+        setState(response.status >= 500 ? 'unavailable' : (attempts + 1 >= 5 ? 'locked' : 'wrong-password'))
+        return
       }
-    }, 700)
+      setState('success')
+      window.setTimeout(() => onLogin(body.user.name, body.user.role, body.user.email), 350)
+    } catch {
+      setState('unavailable')
+    } finally { setLoading(false) }
   }
 
   const MSGS: Record<LoginState, { type: 'success'|'error'|'warning'|null; title: string; sub: string }> = {
     idle: { type:null, title:'', sub:'' },
     success: { type:'success', title:'¡Acceso exitoso!', sub:'Credenciales verificadas. Redirigiendo a tu panel...' },
-    'wrong-password': { type:'error', title:'Contraseña incorrecta', sub:`La contraseña no coincide. Te quedan ${3-attempts} intento${3-attempts===1?'':'s'}.` },
+    'wrong-password': { type:'error', title:'No se pudo iniciar sesión', sub:`Verifica tus credenciales. Intentos realizados: ${attempts} de 5.` },
     'user-not-found': { type:'error', title:'Usuario no encontrado', sub:'No existe ninguna cuenta con ese correo electrónico.' },
-    locked: { type:'warning', title:'Cuenta bloqueada temporalmente', sub:'Demasiados intentos fallidos. Inténtelo de nuevo en 15 minutos o contacta al administrador.' },
+    locked: { type:'warning', title:'Demasiados intentos', sub:'Se detuvo el acceso desde este formulario. Espera y contacta al administrador si necesitas ayuda.' },
+    unavailable: { type:'warning', title:'Autenticación no configurada', sub:'El acceso seguro del servidor aún no está configurado. No se permite iniciar sesión con cuentas de demostración en producción.' },
   }
   const msg = MSGS[state]
   const roleInfo = {
-    admin: { label:'Administrador', credential:'admin@footfisio.com / admin123' },
-    therapist: { label:'Terapeuta', credential:'e.ruiz@footfisio.com / elena123' },
-    receptionist: { label:'Recepción', credential:'c.lopez@footfisio.com / carmen123' },
+    admin: { label:'Administrador' },
+    therapist: { label:'Terapeuta' },
+    receptionist: { label:'Recepción' },
   }[role]
 
   return (
@@ -717,7 +719,7 @@ function LoginPage({ role, onLogin, onBack }: { role: Role; onLogin: (name: stri
             Organiza tus citas, acompaña a tus pacientes y dedica más tiempo a lo que realmente importa.
           </p>
           <div style={{ display:'flex', gap:48 }}>
-            {[{ n:'150+', l:'Pacientes activos' },{ n:'98%', l:'Satisfacción' },{ n:'12', l:'Especialistas' }].map(s => (
+            {[{ n:'24/7', l:'Acceso seguro' },{ n:'3', l:'Perfiles de acceso' },{ n:'1', l:'Panel integrado' }].map(s => (
               <div key={s.n}>
                 <div style={{ fontFamily:'Instrument Sans', fontSize:28, fontWeight:700, color:'#52b788' }}>{s.n}</div>
                 <div style={{ fontSize:13, color:'#74c69d', marginTop:2 }}>{s.l}</div>
@@ -733,6 +735,7 @@ function LoginPage({ role, onLogin, onBack }: { role: Role; onLogin: (name: stri
           </button>
           <h2 style={{ fontFamily:'Instrument Sans', fontSize:26, fontWeight:700, color:'#162d20', marginBottom:4, letterSpacing:'-0.5px' }}>Acceso de {roleInfo.label.toLowerCase()}</h2>
           <p style={{ fontSize:14, color:'#6b8c78', marginBottom:28 }}>Introduce tus credenciales para continuar</p>
+          <p style={{ fontSize:12, color:'#6b8c78', background:'#e8f5ee', borderRadius:8, padding:'10px 12px', margin:'0 0 16px' }}>Acceso protegido. Tus credenciales se verifican en el servidor.</p>
           {state !== 'idle' && (
             <div style={{ padding:'14px 16px', borderRadius:10, marginBottom:20, display:'flex', alignItems:'flex-start', gap:12, background: msg.type==='success'?'#d1fae5':msg.type==='error'?'#fee2e2':'#fef3c7', border:`1.5px solid ${msg.type==='success'?'#6ee7b7':msg.type==='error'?'#fca5a5':'#fde68a'}` }}>
               <div style={{ width:26, height:26, borderRadius:'50%', display:'flex', alignItems:'center', justifyContent:'center', flexShrink:0, background: msg.type==='success'?'#10b981':msg.type==='error'?'#ef4444':'#f59e0b', color:'white', marginTop:1 }}>
@@ -749,23 +752,20 @@ function LoginPage({ role, onLogin, onBack }: { role: Role; onLogin: (name: stri
               <label style={{ display:'block', fontSize:13, fontWeight:600, color:'#2d3748', marginBottom:6 }}>Correo electrónico</label>
               <div style={{ position:'relative' }}>
                 <div style={{ position:'absolute', left:12, top:'50%', transform:'translateY(-50%)', color:'#9ca3af' }}><Ic.Mail /></div>
-                <input type="email" value={email} onChange={e => setEmail(e.target.value)} placeholder="correo@footfisio.com" style={{ paddingLeft:40 }} disabled={state==='locked'||state==='success'} required />
+                <input type="email" value={email} onChange={e => setEmail(e.target.value)} placeholder="correo@footfisio.com" style={{ paddingLeft:40 }} disabled={state==='locked'||state==='success'||loading} autoComplete="username" required />
               </div>
             </div>
             <div>
               <label style={{ display:'block', fontSize:13, fontWeight:600, color:'#2d3748', marginBottom:6 }}>Contraseña</label>
               <div style={{ position:'relative' }}>
                 <div style={{ position:'absolute', left:12, top:'50%', transform:'translateY(-50%)', color:'#9ca3af' }}><Ic.Lock /></div>
-                <input type={showPw?'text':'password'} value={password} onChange={e => setPassword(e.target.value)} placeholder="••••••••" style={{ paddingLeft:40, paddingRight:44 }} disabled={state==='locked'||state==='success'} required />
+                <input type={showPw?'text':'password'} value={password} onChange={e => setPassword(e.target.value)} placeholder="••••••••" style={{ paddingLeft:40, paddingRight:44 }} disabled={state==='locked'||state==='success'||loading} autoComplete="current-password" required />
                 <button type="button" onClick={() => setShowPw(p=>!p)} style={{ position:'absolute', right:12, top:'50%', transform:'translateY(-50%)', background:'none', border:'none', cursor:'pointer', color:'#9ca3af', padding:0 }}>
                   {showPw ? <Ic.EyeOff /> : <Ic.Eye />}
                 </button>
               </div>
             </div>
-            <div style={{ fontSize:12, color:'#6b8c78', background:'#e8f0eb', borderRadius:8, padding:'10px 14px', lineHeight:1.7 }}>
-              <strong>Credenciales de {roleInfo.label.toLowerCase()}:</strong><br />{roleInfo.credential}
-            </div>
-            <button type="submit" className="btn-primary" disabled={loading||state==='locked'||state==='success'} style={{ padding:'13px', fontSize:15, fontWeight:600, opacity:loading?0.7:1 }}>
+              <button type="submit" className="btn-primary" disabled={loading||state==='locked'||state==='success'} style={{ padding:'13px', fontSize:15, fontWeight:600, opacity:loading?0.7:1 }}>
               {loading ? 'Verificando...' : state==='success' ? '¡Acceso concedido!' : 'Entrar'}
             </button>
           </form>
@@ -783,7 +783,7 @@ const MAX_LOCK_ATTEMPTS = 3
 const INACTIVITY_LOCK_MS = 10 * 60 * 1000 // 10 minutos
 
 function LockScreen({ userName, userEmail, userRole, onUnlock, onLogout }: { userName: string; userEmail: string; userRole: Role; onUnlock: () => void; onLogout: () => void }) {
-  const [email, setEmail] = useState('')
+  const [email, setEmail] = useState(userEmail)
   const [password, setPassword] = useState('')
   const [showPw, setShowPw] = useState(false)
   const [error, setError] = useState('')
@@ -791,20 +791,17 @@ function LockScreen({ userName, userEmail, userRole, onUnlock, onLogout }: { use
   const [loading, setLoading] = useState(false)
   const roleLabel = { admin: 'Administrador', therapist: 'Terapeuta', receptionist: 'Recepción' }[userRole]
 
-  const handleSubmit = (e: React.FormEvent) => {
-    e.preventDefault()
-    setLoading(true)
-    setTimeout(() => {
-      setLoading(false)
-      const user = VALID_CREDENTIALS.find(u => u.email === email.toLowerCase().trim())
-      // Solo se desbloquea con las credenciales de la persona que bloqueó la sesión
-      if (user && user.email === userEmail && user.password === password) { onUnlock(); return }
-      const na = attempts + 1
-      setAttempts(na)
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault(); setLoading(true); setError('')
+    try {
+      const response = await fetch('/api/auth/login', { method:'POST', headers:{'Content-Type':'application/json'}, credentials:'same-origin', body:JSON.stringify({ email, password, role:userRole }) })
+      const body = await response.json().catch(() => ({}))
+      if (response.ok && body.user?.email === userEmail) { onUnlock(); return }
+      const na = attempts + 1; setAttempts(na)
       if (na >= MAX_LOCK_ATTEMPTS) { onLogout(); return }
-      setError(`Usuario o contraseña incorrectos. Te quedan ${MAX_LOCK_ATTEMPTS - na} intento${MAX_LOCK_ATTEMPTS - na === 1 ? '' : 's'}.`)
-      setPassword('')
-    }, 500)
+      setError(`Credenciales incorrectas. Te quedan ${MAX_LOCK_ATTEMPTS - na} intentos.`); setPassword('')
+    } catch { setError('No se pudo contactar con el servidor. Inténtalo nuevamente.') }
+    finally { setLoading(false) }
   }
 
   return (
@@ -821,7 +818,7 @@ function LockScreen({ userName, userEmail, userRole, onUnlock, onLogout }: { use
             <label style={{ display:'block', fontSize:13, fontWeight:600, color:'#2d3748', marginBottom:6 }}>Correo electrónico</label>
             <div style={{ position:'relative' }}>
               <div style={{ position:'absolute', left:12, top:'50%', transform:'translateY(-50%)', color:'#9ca3af' }}><Ic.Mail /></div>
-              <input type="email" value={email} onChange={e => setEmail(e.target.value)} placeholder="correo@footfisio.com" style={{ paddingLeft:40 }} autoComplete="off" autoFocus required />
+              <input type="email" value={email} readOnly placeholder="correo@footfisio.com" style={{ paddingLeft:40, opacity:0.8 }} autoComplete="username" autoFocus required />
             </div>
           </div>
           <div>
@@ -847,7 +844,7 @@ function LockScreen({ userName, userEmail, userRole, onUnlock, onLogout }: { use
 }
 
 // ─── Sitio público de la clínica ────────────────────────────────────────────
-function LandingPage({ onBook, onStaff, onRegister }: { onBook: () => void; onStaff: () => void; onRegister: () => void }) {
+function LandingPage({ onBook, onStaff }: { onBook: () => void; onStaff: () => void }) {
   const services = [
     { n:'Fisioterapia traumatológica', d:'Acompañamiento en lesiones musculares, articulares y recuperación postoperatoria.', img:'https://images.unsplash.com/photo-1576091160399-112ba8d25d1d?w=900&auto=format&fit=crop' },
     { n:'Rehabilitación deportiva', d:'Recuperación progresiva para volver a entrenar y practicar deporte con seguridad.', img:'https://images.unsplash.com/photo-1538805060514-97d9cc17730c?w=900&auto=format&fit=crop' },
@@ -855,106 +852,70 @@ function LandingPage({ onBook, onStaff, onRegister }: { onBook: () => void; onSt
     { n:'Reeducación postural', d:'Trabajo de movilidad, control corporal y hábitos para mejorar la función diaria.', img:'https://images.unsplash.com/photo-1518611012118-696072aa579a?w=900&auto=format&fit=crop' },
   ]
   const [menu,setMenu] = useState(false)
+  const [publicSpecialists,setPublicSpecialists] = useState<{name:string;specialty:string}[]>([])
+  useEffect(() => {
+    let active = true
+    fetch('/api/public/specialists').then(response => response.ok ? response.json() : Promise.reject()).then(body => { if (active && Array.isArray(body.data)) setPublicSpecialists(body.data) }).catch(() => {})
+    return () => { active = false }
+  }, [])
   return <div className="public-site">
     <header className="public-header"><a className="brand" href="#inicio"><PulseLogo/><span>foot<span>fisio</span><small>CLÍNICA DE FISIOTERAPIA</small></span></a>
       <button className="mobile-menu" onClick={()=>setMenu(v=>!v)} aria-label="Abrir menú">☰</button>
-      <nav className={menu?'open':''}><a href="#servicios" onClick={()=>setMenu(false)}>Servicios</a><a href="#nosotros" onClick={()=>setMenu(false)}>Nosotros</a><a href="#equipo" onClick={()=>setMenu(false)}>Especialistas</a><a href="#contacto" onClick={()=>setMenu(false)}>Contacto</a><button className="btn-secondary" onClick={onRegister}>Crear cuenta</button><button className="btn-secondary" onClick={onStaff}>Acceso del personal</button><button className="btn-primary" onClick={onBook}>Reservar cita</button></nav>
+      <nav className={menu?'open':''}><a href="#servicios" onClick={()=>setMenu(false)}>Servicios</a><a href="#nosotros" onClick={()=>setMenu(false)}>Nosotros</a><a href="#equipo" onClick={()=>setMenu(false)}>Especialistas</a><a href="#contacto" onClick={()=>setMenu(false)}>Contacto</a><button className="btn-secondary" onClick={onStaff}>Acceso del personal</button><button className="btn-primary" onClick={onBook}>Reservar cita</button></nav>
     </header>
     <section id="inicio" className="hero-public"><div className="hero-copy"><span className="eyebrow">MOVIMIENTO · BIENESTAR · RECUPERACIÓN</span><h1>Vuelve a moverte.<br/><em>Vuelve a sentirte bien.</em></h1><p>En FootFisio te acompañamos con atención fisioterapéutica personalizada, objetivos claros y un plan de recuperación adaptado a ti.</p><div className="hero-actions"><button className="btn-primary" onClick={onBook}>Reserva tu valoración <Ic.Arrow/></button><a href="#servicios">Conoce nuestros servicios</a></div><div className="hero-trust"><span>✓ Atención personalizada</span><span>✓ Plan según tu valoración</span><span>✓ Seguimiento de evolución</span></div></div><div className="hero-photo"><img src="https://images.unsplash.com/photo-1576091160550-2173dba999ef?w=1200&auto=format&fit=crop" alt="Atención de fisioterapia en clínica"/><div className="photo-note"><strong>Tu recuperación importa</strong><span>Un paso a la vez, contigo en cada etapa.</span></div></div></section>
     <section className="intro-strip"><div><strong>Atención centrada en la persona</strong><span>Escuchamos tus necesidades y construimos contigo el camino de recuperación.</span></div><div><strong>Objetivos claros</strong><span>Seguimiento de avances y adaptación del tratamiento.</span></div><div><strong>Movimiento con confianza</strong><span>Educación y ejercicio terapéutico para tu día a día.</span></div></section>
     <section id="servicios" className="public-section"><div className="section-heading"><span className="eyebrow">NUESTROS SERVICIOS</span><h2>Tratamientos pensados para <em>tu bienestar</em></h2><p>Conoce algunas de las áreas de atención. El tratamiento adecuado se determina después de una evaluación profesional.</p></div><div className="service-grid">{services.map((x)=><article className="service-card" key={x.n}><img src={x.img} alt=""/><div><h3>{x.n}</h3><p>{x.d}</p><button onClick={onBook}>Solicitar valoración <Ic.Arrow/></button></div></article>)}</div></section>
     <section id="nosotros" className="about-section"><div className="about-image"><img src="https://images.unsplash.com/photo-1581056771107-24ca5f033842?w=1000&auto=format&fit=crop" alt="Espacio de atención terapéutica"/></div><div><span className="eyebrow">SOBRE FOOTFISIO</span><h2>Tu proceso, acompañado con <em>cercanía y profesionalismo.</em></h2><p>Creemos que cada persona necesita una atención diferente. Por eso, el proceso comienza escuchándote y conociendo tus objetivos, para luego plantear un plan terapéutico acorde con tu evaluación.</p><ul><li>Valoración individual antes de iniciar el tratamiento.</li><li>Objetivos y recomendaciones explicados con claridad.</li><li>Revisión de la evolución durante las sesiones.</li></ul><button className="btn-primary" onClick={onBook}>Agenda una valoración</button></div></section>
-    <section id="equipo" className="public-section team-section"><div className="section-heading"><span className="eyebrow">NUESTRO EQUIPO</span><h2>Profesionales que te <em>acompañan</em></h2><p>Conoce al equipo de atención de FootFisio. Los perfiles y horarios definitivos se administran desde el sistema interno.</p></div><div className="team-grid"><article><div className="team-avatar">ER</div><h3>Dra. Elena Ruiz</h3><span>Fisioterapeuta</span><p>Atención en rehabilitación y fisioterapia general.</p></article><article><div className="team-avatar blue">DO</div><h3>Dr. Daniel Ortega</h3><span>Fisioterapeuta</span><p>Atención en fisioterapia deportiva y terapia física.</p></article></div></section>
+    <section id="equipo" className="public-section team-section"><div className="section-heading"><span className="eyebrow">NUESTRO EQUIPO</span><h2>Profesionales que te <em>acompañan</em></h2><p>Conoce al equipo de atención de FootFisio. Los perfiles y horarios definitivos se administran desde el sistema interno.</p></div><div className="team-grid">{publicSpecialists.length ? publicSpecialists.map((person,index)=><article key={person.name}><div className={index%2?'team-avatar blue':'team-avatar'}>{getInitials(person.name)}</div><h3>{person.name}</h3><span>Fisioterapeuta</span><p>{person.specialty || 'Atención fisioterapéutica personalizada.'}</p></article>) : <p>El equipo profesional se mostrará aquí cuando se configuren los especialistas activos de la clínica.</p>}</div></section>
     <section className="cta-public"><div><span className="eyebrow">EMPIEZA HOY</span><h2>Da el primer paso hacia tu recuperación.</h2><p>Solicita una valoración y nuestro equipo se pondrá en contacto contigo para coordinar tu atención.</p></div><button onClick={onBook}>Solicitar una cita <Ic.Arrow/></button></section>
     <footer id="contacto" className="public-footer"><div className="footer-brand"><a className="brand" href="#inicio"><PulseLogo/><span>foot<span>fisio</span><small>CLÍNICA DE FISIOTERAPIA</small></span></a><p>Atención fisioterapéutica y rehabilitación centrada en cada persona.</p></div><div><h4>Explora</h4><a href="#servicios">Servicios</a><a href="#nosotros">Nosotros</a><a href="#equipo">Especialistas</a></div><div><h4>Contacto</h4><span>Teléfono: configurar número de la clínica</span><span>Correo: configurar correo de contacto</span><span>Dirección: configurar dirección de la clínica</span></div><div><h4>Atención</h4><span>Los horarios se confirman al solicitar la cita.</span><button className="footer-link" onClick={onBook}>Reservar una cita</button><button className="footer-link" onClick={onStaff}>Acceso del personal</button></div><div className="copyright">© {new Date().getFullYear()} FootFisio. Información de demostración: completa los datos reales de contacto antes de publicar.</div></footer>
   </div>
 }
 
-// ─── Registro de pacientes con verificación por correo ─────────────────────
-function RegistrationPage({ onBack }: { onBack: () => void }) {
-  const [name, setName] = useState('')
-  const [email, setEmail] = useState('')
-  const [phone, setPhone] = useState('')
-  const [password, setPassword] = useState('')
-  const [code, setCode] = useState('')
-  const [sent, setSent] = useState(false)
-  const [busy, setBusy] = useState(false)
-  const [message, setMessage] = useState('')
-  const [verified, setVerified] = useState(false)
-  const sendCode = async (e: React.FormEvent) => {
-    e.preventDefault(); setBusy(true); setMessage('')
-    try {
-      const r = await fetch('/api/auth/send-code', { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({name,email,phone,password}) })
-      const data = await r.json()
-      if (!r.ok) throw new Error(data.error || 'No se pudo enviar el código.')
-      setSent(true); setMessage('Código enviado. Revisa tu Gmail, incluida la carpeta de spam.')
-    } catch (err:any) { setMessage(err.message || 'Error enviando el código.') }
-    finally { setBusy(false) }
-  }
-  const verifyCode = async (e: React.FormEvent) => {
-    e.preventDefault(); setBusy(true); setMessage('')
-    try {
-      const r = await fetch('/api/auth/verify-code', { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({email,code}) })
-      const data = await r.json()
-      if (!r.ok) throw new Error(data.error || 'Código inválido.')
-      setVerified(true); setMessage('¡Correo verificado y cuenta creada! El registro se completó correctamente.')
-    } catch (err:any) { setMessage(err.message || 'Error verificando el código.') }
-    finally { setBusy(false) }
-  }
-  return <div style={{minHeight:'100vh',display:'flex',alignItems:'center',justifyContent:'center',padding:24,background:'linear-gradient(135deg,#162d20,#1a3d2b 60%,#0d1f15)'}}>
-    <div style={{width:'100%',maxWidth:480,background:'#f0f4f1',borderRadius:18,padding:32,boxShadow:'0 20px 60px rgba(0,0,0,.25)'}}>
-      <div style={{display:'flex',alignItems:'center',gap:12,marginBottom:24}}><PulseLogo/><div style={{fontSize:22,fontWeight:700,color:'#162d20'}}>foot<span style={{color:'#2d6a4f'}}>fisio</span><div style={{fontSize:10,color:'#6b8c78',letterSpacing:'.12em'}}>CREAR CUENTA DE PACIENTE</div></div></div>
-      {verified ? <><h2 style={{color:'#162d20'}}>Cuenta verificada</h2><p style={{color:'#2d6a4f'}}>{message}</p><button className="btn-primary" onClick={onBack}>Volver a FootFisio</button></> : <>
-      <h1 style={{fontSize:28,color:'#162d20',margin:'0 0 8px'}}>Crear cuenta</h1><p style={{color:'#6b8c78',lineHeight:1.6}}>Registrate y verifica tu correo con un código que enviaremos a tu Gmail.</p>
-      {!sent ? <form onSubmit={sendCode} style={{display:'flex',flexDirection:'column',gap:14}}>
-        <label>Nombre completo<input value={name} onChange={e=>setName(e.target.value)} required minLength={3} placeholder="Nombre y apellidos"/></label>
-        <label>Correo Gmail<input type="email" value={email} onChange={e=>setEmail(e.target.value)} required placeholder="tu@gmail.com"/></label>
-        <label>Teléfono<input value={phone} onChange={e=>setPhone(e.target.value)} required placeholder="Número de contacto"/></label>
-        <label>Contraseña<input type="password" value={password} onChange={e=>setPassword(e.target.value)} required minLength={8} placeholder="Mínimo 8 caracteres"/></label>
-        <button className="btn-primary" type="submit" disabled={busy}>{busy?'Enviando…':'Enviar código de verificación'}</button>
-      </form> : <form onSubmit={verifyCode} style={{display:'flex',flexDirection:'column',gap:14}}>
-        <p style={{color:'#6b8c78'}}>Enviamos un código de 6 dígitos a <strong>{email}</strong>.</p><label>Código de verificación<input inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={code} onChange={e=>setCode(e.target.value.replace(/\D/g,''))} required placeholder="000000"/></label>
-        <button className="btn-primary" type="submit" disabled={busy}>{busy?'Verificando…':'Verificar y crear cuenta'}</button><button className="btn-secondary" type="button" disabled={busy} onClick={()=>{setSent(false);setMessage('')}}>Volver a los datos</button>
-      </form>}
-      {message && <p role="status" style={{marginTop:16,padding:12,borderRadius:8,background:'#e1f2e8',color:'#24543a'}}>{message}</p>}
-      </>}
-      <button className="btn-secondary" style={{marginTop:20}} onClick={onBack}>Volver</button>
-      <p style={{fontSize:11,color:'#6b8c78',marginTop:20}}>Protege tu contraseña. No compartas el código de verificación.</p>
-    </div></div>
-}
-
 // ─── Public booking ────────────────────────────────────────────────────────
 
-function PublicBooking({ onBack, onBook, existingAppointments }: { onBack: () => void; onBook: (appointment: Appointment) => void; existingAppointments: Appointment[] }) {
+function PublicBooking({ onBack, onBook }: { onBack: () => void; onBook: (appointment: Appointment) => Promise<void> }) {
   const today = new Date().toISOString().slice(0, 10)
   const [sent, setSent] = useState(false)
   const [form, setForm] = useState({
     patient:'', email:'', phone:'', date:today, time:'09:00',
-    treatment:'Valoración inicial', doctor:'Dra. Elena Ruiz',
+    treatment:'Valoración inicial', doctor:'',
   })
-  const set = (key: string, value: string) => setForm(current => ({ ...current, [key]: value }))
+  const [privacyAccepted,setPrivacyAccepted] = useState(false)
+  const [specialists,setSpecialists] = useState<string[]>([])
+  const [specialistsLoading,setSpecialistsLoading] = useState(true)
   const [error,setError] = useState('')
-  const submit = (event: React.FormEvent) => {
+  const [submitting,setSubmitting] = useState(false)
+  useEffect(() => {
+    let active = true
+    fetch('/api/public/specialists').then(async response => {
+      const body = await response.json().catch(() => ({}))
+      if (!response.ok) throw new Error(body.error || 'No se pudieron cargar los especialistas.')
+      return Array.isArray(body.data) ? body.data.map((item: { name: string }) => item.name).filter(Boolean) : []
+    }).then(names => { if (active) { setSpecialists(names); setForm(current => ({ ...current, doctor: current.doctor || names[0] || '' })) } })
+      .catch(() => { if (active) setError('No se pudo cargar el equipo profesional. Inténtalo más tarde.') })
+      .finally(() => { if (active) setSpecialistsLoading(false) })
+    return () => { active = false }
+  }, [])
+  const set = (key: string, value: string) => setForm(current => ({ ...current, [key]: value }))
+  const submit = async (event: React.FormEvent) => {
     event.preventDefault()
-    const conflict = existingAppointments.some(a => a.date === form.date && a.doctor === form.doctor && a.time === form.time && a.status !== 'Cancelada')
-    if (conflict) { setError('Ese horario ya tiene una cita solicitada o confirmada. Elige otra hora.'); return }
     setError('')
+    setSubmitting(true)
     const id = ++nextId
-    onBook({
-      id,
-      date:form.date,
-      time:form.time,
-      duration:'50 min',
-      patient:form.patient,
-      email:form.email,
-      phone:form.phone,
-      initials:getInitials(form.patient),
-      color:AVATAR_COLORS[id % AVATAR_COLORS.length],
-      treatment:form.treatment,
-      doctor:form.doctor,
-      status:'En espera',
-    })
-    setSent(true)
+    const website = (event.currentTarget.elements.namedItem('website') as HTMLInputElement | null)?.value || ''
+    try {
+      await onBook({
+        id, date:form.date, time:form.time, duration:'50 min', patient:form.patient,
+        email:form.email, phone:form.phone, initials:getInitials(form.patient),
+        color:AVATAR_COLORS[id % AVATAR_COLORS.length], treatment:form.treatment,
+        doctor:form.doctor, status:'En espera', privacyAccepted, website,
+      })
+      setSent(true)
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'No se pudo enviar la solicitud. Inténtalo nuevamente.')
+    } finally { setSubmitting(false) }
   }
 
   return (
@@ -971,7 +932,7 @@ function PublicBooking({ onBack, onBook, existingAppointments }: { onBack: () =>
           </div>
         </div>
         <div style={{ position:'relative', maxWidth:440 }}>
-          <div style={{ fontSize:11, color:'#74c69d', letterSpacing:'0.14em', textTransform:'uppercase', fontWeight:700, marginBottom:16 }}>Reserva online</div>
+          <div style={{ fontSize:11, color:'#74c69d', letterSpacing:'0.14em', textTransform:'uppercase', fontWeight:700, marginBottom:16 }}>Solicitud de cita online</div>
           <h1 style={{ fontSize:40, lineHeight:1.12, letterSpacing:'-1px', margin:'0 0 18px' }}>Tu recuperación puede empezar hoy.</h1>
           <p style={{ color:'#b7e4c7', lineHeight:1.7, margin:0 }}>Elige el horario que mejor te venga. Nuestro equipo revisará la solicitud y te confirmará la cita.</p>
           <div style={{ display:'grid', gap:12, marginTop:32 }}>
@@ -984,7 +945,7 @@ function PublicBooking({ onBack, onBook, existingAppointments }: { onBack: () =>
           </div>
         </div>
         <button onClick={onBack} style={{ position:'relative', width:'fit-content', display:'flex', alignItems:'center', gap:8, border:'none', background:'none', color:'#b7e4c7', padding:0, cursor:'pointer', fontFamily:'Inter', fontWeight:600 }}>
-          <span style={{ transform:'rotate(180deg)', display:'flex' }}><Ic.Arrow /></span> Volver al acceso del equipo
+          <span style={{ transform:'rotate(180deg)', display:'flex' }}><Ic.Arrow /></span> Volver a FootFisio
         </button>
       </div>
       <div style={{ padding:'48px clamp(32px, 7vw, 96px)', display:'flex', alignItems:'center' }}>
@@ -996,6 +957,7 @@ function PublicBooking({ onBack, onBook, existingAppointments }: { onBack: () =>
                 <p style={{ color:'#6b8c78', fontSize:14, margin:0 }}>Completa tus datos y selecciona una fecha disponible.</p>
               </div>
               <form onSubmit={submit} style={{ background:'white', border:'1px solid #e2ebe5', borderRadius:18, padding:28, boxShadow:'0 18px 50px rgba(22,45,32,0.08)', display:'flex', flexDirection:'column', gap:18 }}>
+                <input type="text" name="website" tabIndex={-1} autoComplete="off" aria-hidden="true" style={{ position:'absolute', left:'-10000px', width:1, height:1 }} />
                 <FormField label="Nombre y apellidos">
                   <input type="text" value={form.patient} onChange={e => set('patient', e.target.value)} placeholder="Ej. Laura Sánchez" required />
                 </FormField>
@@ -1004,7 +966,7 @@ function PublicBooking({ onBack, onBook, existingAppointments }: { onBack: () =>
                     <input type="email" value={form.email} onChange={e => set('email', e.target.value)} placeholder="tu@correo.com" required />
                   </FormField>
                   <FormField label="Teléfono">
-                    <input type="text" value={form.phone} onChange={e => set('phone', e.target.value)} placeholder="+34 600 000 000" required />
+                    <input type="text" value={form.phone} onChange={e => set('phone', e.target.value)} placeholder="+51 999 999 999" required />
                   </FormField>
                 </FormRow>
                 <FormRow>
@@ -1022,14 +984,20 @@ function PublicBooking({ onBack, onBook, existingAppointments }: { onBack: () =>
                     {['Valoración inicial','Fisioterapia general','Fisioterapia deportiva','Rehabilitación','Terapia manual'].map(item => <option key={item}>{item}</option>)}
                   </select>
                 </FormField>
-                <FormField label="Terapeuta">
-                  <select value={form.doctor} onChange={e => set('doctor', e.target.value)}>
-                    {['Dra. Elena Ruiz','Dr. Daniel Ortega'].map(doctor => <option key={doctor}>{doctor}</option>)}
+                <FormField label="Especialista">
+                  <select value={form.doctor} onChange={e => set('doctor', e.target.value)} required disabled={specialistsLoading || specialists.length === 0}>
+                    <option value="">{specialistsLoading ? 'Cargando especialistas…' : 'Selecciona un especialista'}</option>
+                    {specialists.map(doctor => <option key={doctor} value={doctor}>{doctor}</option>)}
                   </select>
+                  {!specialistsLoading && specialists.length === 0 && <span style={{ display:'block', marginTop:6, color:'#b91c1c', fontSize:12 }}>La clínica todavía no tiene especialistas activos configurados.</span>}
                 </FormField>
+                <label style={{ display:'flex', alignItems:'flex-start', gap:10, fontSize:12, lineHeight:1.55, color:'#52675b' }}>
+                  <input type="checkbox" checked={privacyAccepted} onChange={e => setPrivacyAccepted(e.target.checked)} required style={{ marginTop:3 }} />
+                  <span>Autorizo a FootFisio a utilizar mis datos de contacto exclusivamente para gestionar esta solicitud de cita y comunicarse conmigo sobre ella. No es una confirmación automática de la cita.</span>
+                </label>
                 {error && <p role="alert" style={{color:'#b91c1c',background:'#fee2e2',padding:12,borderRadius:8,margin:0,fontSize:13}}>{error}</p>}
-                <button type="submit" className="btn-primary" style={{ padding:'13px', fontSize:15, display:'flex', alignItems:'center', justifyContent:'center', gap:8 }}>
-                  Solicitar cita <Ic.Arrow />
+                <button type="submit" disabled={submitting || specialistsLoading || specialists.length === 0} className="btn-primary" style={{ padding:'13px', fontSize:15, display:'flex', alignItems:'center', justifyContent:'center', gap:8, opacity:submitting?0.65:1 }}>
+                  {submitting ? 'Enviando solicitud…' : <>Solicitar cita <Ic.Arrow /></>}
                 </button>
                 <p style={{ color:'#6b8c78', fontSize:12, lineHeight:1.6, margin:0, textAlign:'center' }}>La solicitud quedará pendiente hasta que recepción confirme la disponibilidad.</p>
               </form>
@@ -1647,9 +1615,9 @@ function ArquitecturaPag() {
 
 export default function App() {
   const [isLoggedIn, setIsLoggedIn] = useState(false)
+  const [authChecking, setAuthChecking] = useState(true)
   const [entryRole, setEntryRole] = useState<EntryRole | null>(null)
   const [showAccessChoice, setShowAccessChoice] = useState(false)
-  const [showRegistration, setShowRegistration] = useState(false)
   const [userName, setUserName] = useState('')
   const [userRole, setUserRole] = useState<Role>('therapist')
   const [userEmail, setUserEmail] = useState('')
@@ -1664,12 +1632,27 @@ export default function App() {
   const [sequences, setSequences] = useState<Sequence[]>(INIT_SEQUENCES)
 
   const [datosCargados, setDatosCargados] = useState(false)
+  const [datosCargaError, setDatosCargaError] = useState(false)
   const [estadoNoco, setEstadoNoco] = useState('Conectando con NocoDB…')
 
   useEffect(() => {
     let activo = true
-    registrarEtiquetasDoctor(VALID_CREDENTIALS.map(c => c.name))
-    cargarTodo().then((datos) => {
+    fetch('/api/auth/me', { credentials: 'same-origin' }).then(async response => {
+      if (!response.ok) return null
+      return response.json()
+    }).then(body => {
+      if (!activo || !body?.user) return
+      setUserName(body.user.name); setUserRole(body.user.role); setUserEmail(body.user.email); setIsLoggedIn(true)
+    }).catch(() => {}).finally(() => { if (activo) setAuthChecking(false) })
+    return () => { activo = false }
+  }, [])
+
+  useEffect(() => {
+    if (!isLoggedIn) return
+    let activo = true
+    setDatosCargaError(false)
+    setDatosCargados(false)
+    cargarTodo(userRole).then((datos) => {
       if (!activo) return
       if (datos.appointments) setAppointments(datos.appointments as Appointment[])
       if (datos.patients) setPatients(datos.patients as Patient[])
@@ -1679,14 +1662,18 @@ export default function App() {
       if (datos.sequences) setSequences(datos.sequences as Sequence[])
       nextId = Math.max(nextId, datos.maxId)
       setEstadoNoco(NOCODB_CONFIGURADO ? 'Conectado a NocoDB' : 'Falta configurar NocoDB')
+      setDatosCargaError(false)
       setDatosCargados(true)
     }).catch((error) => {
       console.error(error)
       if (!activo) return
+      setAppointments([]); setPatients([]); setPayments([]); setHistory([]); setUsers([]); setSequences([])
       setEstadoNoco(`Error de conexión con NocoDB: ${error.message}`)
+      setDatosCargaError(true)
+      setDatosCargados(true)
     })
     return () => { activo = false }
-  }, [])
+  }, [isLoggedIn, userRole])
 
   const guardar = <T extends { id: number }>(modulo: Modulo, items: T[], set: (f: (cur: T[]) => T[]) => void) => {
     sincronizar(modulo, items as any).then((mapa) => {
@@ -1695,17 +1682,17 @@ export default function App() {
     }).catch((e) => { console.error(e); setEstadoNoco(`No se pudo guardar: ${e.message}`) })
   }
   // El orden importa: usuarios y pacientes primero, porque el resto se vincula a ellos.
-  useEffect(() => { if (datosCargados && NOCODB_CONFIGURADO) guardar('users', users, setUsers) }, [datosCargados, users])
-  useEffect(() => { if (datosCargados && NOCODB_CONFIGURADO) guardar('patients', patients, setPatients) }, [datosCargados, patients])
-  useEffect(() => { if (datosCargados && NOCODB_CONFIGURADO) guardar('appointments', appointments, setAppointments) }, [datosCargados, appointments])
-  useEffect(() => { if (datosCargados && NOCODB_CONFIGURADO) guardar('payments', payments, setPayments) }, [datosCargados, payments])
-  useEffect(() => { if (datosCargados && NOCODB_CONFIGURADO) guardar('history', history, setHistory) }, [datosCargados, history])
-  useEffect(() => { if (datosCargados && NOCODB_CONFIGURADO) guardar('sequences', sequences, setSequences) }, [datosCargados, sequences])
+  useEffect(() => { if (datosCargados && !datosCargaError && NOCODB_CONFIGURADO && userRole === 'admin') guardar('users', users, setUsers) }, [datosCargados, datosCargaError, users, userRole])
+  useEffect(() => { if (datosCargados && !datosCargaError && NOCODB_CONFIGURADO) guardar('patients', patients, setPatients) }, [datosCargados, datosCargaError, patients])
+  useEffect(() => { if (datosCargados && !datosCargaError && NOCODB_CONFIGURADO) guardar('appointments', appointments, setAppointments) }, [datosCargados, datosCargaError, appointments])
+  useEffect(() => { if (datosCargados && !datosCargaError && NOCODB_CONFIGURADO && (userRole === 'admin' || userRole === 'receptionist')) guardar('payments', payments, setPayments) }, [datosCargados, datosCargaError, payments, userRole])
+  useEffect(() => { if (datosCargados && !datosCargaError && NOCODB_CONFIGURADO && (userRole === 'admin' || userRole === 'therapist')) guardar('history', history, setHistory) }, [datosCargados, datosCargaError, history, userRole])
+  useEffect(() => { if (datosCargados && !datosCargaError && NOCODB_CONFIGURADO && (userRole === 'admin' || userRole === 'therapist')) guardar('sequences', sequences, setSequences) }, [datosCargados, datosCargaError, sequences, userRole])
 
   const handleLogin = (name: string, role: Role, email: string) => {
     setUserName(name); setUserRole(role); setUserEmail(email); setIsLocked(false); setIsLoggedIn(true); setPage('inicio')
   }
-  const handleLogout = () => { setIsLoggedIn(false); setIsLocked(false); setUserName(''); setUserEmail(''); setEntryRole(null); setShowAccessChoice(false); setPage('inicio') }
+  const handleLogout = () => { void fetch('/api/auth/logout', { method:'POST', credentials:'same-origin' }).catch(() => {}); setIsLoggedIn(false); setIsLocked(false); setUserName(''); setUserEmail(''); setDatosCargados(false); setDatosCargaError(false); setAppointments([]); setPatients([]); setPayments([]); setHistory([]); setUsers([]); setSequences([]); setEntryRole(null); setShowAccessChoice(false); setPage('inicio') }
 
   // Bloqueo automático tras 10 minutos sin actividad
   useEffect(() => {
@@ -1723,20 +1710,24 @@ export default function App() {
     }
   }, [isLoggedIn, isLocked])
 
-  if (!isLoggedIn && showRegistration) return <RegistrationPage onBack={() => setShowRegistration(false)} />
+  if (authChecking) return <div style={{ minHeight:'100vh', display:'grid', placeItems:'center', color:'#2d6a4f', fontFamily:'Inter' }}>Verificando sesión segura…</div>
+  if (isLoggedIn && !datosCargados) return <div style={{ minHeight:'100vh', display:'grid', placeItems:'center', color:'#2d6a4f', fontFamily:'Inter' }}>Cargando datos autorizados…</div>
+  if (isLoggedIn && datosCargaError) return <div style={{ minHeight:'100vh', display:'grid', placeItems:'center', color:'#9b1c1c', fontFamily:'Inter', padding:24, textAlign:'center' }}><div><p>No se pudieron cargar los datos autorizados. No se guardó ningún cambio.</p><button className="btn-primary" onClick={handleLogout}>Cerrar sesión</button></div></div>
+
   if (!isLoggedIn && !entryRole && showAccessChoice) {
     return <AccessChoice onSelect={setEntryRole} onBack={() => setShowAccessChoice(false)} />
   }
   if (!isLoggedIn && !entryRole) {
-    return <LandingPage onBook={() => setEntryRole('patient')} onStaff={() => setShowAccessChoice(true)} onRegister={() => setShowRegistration(true)} />
+    return <LandingPage onBook={() => setEntryRole('patient')} onStaff={() => setShowAccessChoice(true)} />
   }
   if (!isLoggedIn && entryRole === 'patient') {
-    return <PublicBooking onBack={() => setEntryRole(null)} existingAppointments={appointments} onBook={appointment => {
-      setAppointments(current => [...current, appointment])
-      if (!patients.some(p => p.email.toLowerCase() === (appointment.email || '').toLowerCase() || p.phone === appointment.phone)) {
-        const id = ++nextId; const name = appointment.patient
-        setPatients(current => [...current, { id, name, initials:getInitials(name), color:AVATAR_COLORS[id % AVATAR_COLORS.length], age:0, phone:appointment.phone || '', email:appointment.email || '', condition:appointment.treatment, doctor:appointment.doctor, status:'Activo', lastVisit:'—' }])
-      }
+    return <PublicBooking onBack={() => setEntryRole(null)} onBook={async appointment => {
+      const response = await fetch('/api/public/appointments', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name: appointment.patient, email: appointment.email, phone: appointment.phone, date: appointment.date, time: appointment.time, treatment: appointment.treatment, specialist: appointment.doctor, privacyAccepted: appointment.privacyAccepted, website: appointment.website }),
+      })
+      const body = await response.json().catch(() => ({}))
+      if (!response.ok) throw new Error(body.error || 'No se pudo registrar la solicitud.')
     }} />
   }
   if (!isLoggedIn) return <LoginPage role={entryRole as Role} onLogin={handleLogin} onBack={() => setEntryRole(null)} />
@@ -1750,7 +1741,7 @@ export default function App() {
     inicio: <InicioPag appointments={todayAppointments} onNav={setPage} role={userRole} />,
     agenda: <AgendaPag data={roleAppointments} setData={setAppointments} patients={patients} />,
     pacientes: <PacientesPag data={patients} setData={setPatients} />,
-    historial: <HistorialPag data={history} setData={setHistory} patients={patients} />,
+    historial: <ClinicalRecordsPage />,
     pagos: <PagosPag data={payments} setData={setPayments} patients={patients} />,
     reportes: <ReportesPag role={userRole} appointments={appointments} payments={payments} patients={patients} />,
     usuarios: <UsuariosPag role={userRole} data={users} setData={setUsers} />,

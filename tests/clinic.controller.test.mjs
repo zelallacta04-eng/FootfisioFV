@@ -1,0 +1,43 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { ClinicController } from '../server/controllers/clinic.controller.ts'
+
+const service = {
+  listPatients: async () => [{ id: 1, Nombres: 'Ana' }],
+  createPatient: async (body) => ({ id: 2, ...body }),
+  updatePatient: async (id, body) => ({ id, ...body }),
+  deletePatient: async (id) => ({ id, deleted: true }),
+  listAppointments: async () => [],
+  createAppointment: async (body) => ({ id: 3, ...body }),
+  updateAppointment: async (id, body) => ({ id, ...body }),
+  deleteAppointment: async (id) => ({ id, deleted: true }),
+  listSpecialists: async () => [{ id: 4, nombre: 'Fisio' }],
+}
+const request = (path, method = 'GET', body) => new Request(`https://footfisio.test/api/clinic/${path}`, { method, headers: body ? { 'content-type': 'application/json' } : {}, body: body ? JSON.stringify(body) : undefined })
+const read = async response => ({ status: response.status, body: await response.json() })
+
+test('admin puede listar pacientes', async () => {
+  const controller = new ClinicController(service)
+  const result = await read(await controller.handle(request('patients'), { email: 'admin@test.pe', name: 'Admin', role: 'admin' }))
+  assert.equal(result.status, 200)
+  assert.equal(result.body.data[0].id, 1)
+})
+
+test('fisioterapeuta no puede usar CRUD general de pacientes', async () => {
+  const controller = new ClinicController(service)
+  const result = await read(await controller.handle(request('patients'), { email: 'fisio@test.pe', name: 'Fisio', role: 'therapist' }))
+  assert.equal(result.status, 403)
+})
+
+test('recepcionista puede crear paciente', async () => {
+  const controller = new ClinicController(service)
+  const result = await read(await controller.handle(request('patients', 'POST', { nombres: 'Ana' }), { email: 'recep@test.pe', name: 'Recepción', role: 'receptionist' }))
+  assert.equal(result.status, 201)
+  assert.equal(result.body.data.id, 2)
+})
+
+test('ruta desconocida responde 404', async () => {
+  const controller = new ClinicController(service)
+  const result = await read(await controller.handle(request('inventario'), { email: 'admin@test.pe', name: 'Admin', role: 'admin' }))
+  assert.equal(result.status, 404)
+})
