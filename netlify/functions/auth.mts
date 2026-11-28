@@ -33,6 +33,12 @@ async function readSession(token: string, secret: string) {
     return { email: String(data.email), name: String(data.name), role: data.role as string }
   } catch { return null }
 }
+async function hashPassword(password: string) {
+  const salt = crypto.getRandomValues(new Uint8Array(16))
+  const key = await crypto.subtle.importKey('raw', encoder.encode(password), 'PBKDF2', false, ['deriveBits'])
+  const bits = new Uint8Array(await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt, iterations: 310000 }, key, 256))
+  return `pbkdf2$310000$${b64url(salt)}$${b64url(bits)}`
+}
 async function verifyPassword(password: string, stored: string) {
   try {
     const [scheme, iterationsRaw, salt, expectedRaw] = stored.split('$')
@@ -62,6 +68,38 @@ export default async (request: Request) => {
   if (path === 'me' && method === 'GET') {
     const user = token ? await readSession(token, secret) : null
     return user ? json(200, { user }) : json(401, { error: 'Sesión no válida.' })
+  }
+
+  if (path === 'users' && method === 'POST') {
+    const sessionUser = token ? await readSession(token, secret) : null
+    if (!sessionUser) return json(401, { error: 'Inicia sesión para continuar.' })
+    if (sessionUser.role !== 'admin') return json(403, { error: 'Solo un administrador puede crear cuentas.' })
+    let input: any
+    try { input = await request.json() } catch { return json(400, { error: 'Solicitud no válida.' }) }
+    const email = String(input?.email || '').trim().toLowerCase()
+    const name = String(input?.name || '').trim()
+    const password = String(input?.password || '')
+    const role = String(input?.role || '')
+    const status = String(input?.status || 'Activo')
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || name.length < 2 || name.length > 120 || password.length < 12 || password.length > 200 || !['admin', 'therapist', 'receptionist'].includes(role) || !['Activo', 'Inactivo'].includes(status)) {
+      return json(400, { error: 'Verifica nombre, correo, rol y contraseña (mínimo 12 caracteres).' })
+    }
+    const apiToken = Netlify.env.get('NOCODB_API_TOKEN')
+    const baseId = Netlify.env.get('NOCODB_BASE_ID')
+    const tableId = Netlify.env.get('AUTH_USERS_TABLE_ID')
+    if (!apiToken || !baseId || !tableId) return json(503, { error: 'Falta configurar UsuariosAuth en el servidor.' })
+    const upstream = (Netlify.env.get('NOCODB_UPSTREAM_URL') || 'https://app.nocodb.com').replace(/\/$/, '')
+    const headers = { 'xc-token': apiToken, accept: 'application/json' }
+    const params = new URLSearchParams({ where: `(Correo,eq,${email})`, pageSize: '1' })
+    const existingResponse = await fetch(`${upstream}/api/v3/data/${encodeURIComponent(baseId)}/${encodeURIComponent(tableId)}/records?${params.toString()}`, { headers })
+    if (!existingResponse.ok) return json(502, { error: 'No se pudo comprobar si el correo ya existe.' })
+    const existingData: any = await existingResponse.json()
+    if ((existingData.records || []).some((r: any) => String(r.fields?.Correo || '').toLowerCase() === email)) return json(409, { error: 'Ya existe una cuenta con ese correo.' })
+    const roles: Record<string, string> = { admin: 'Administrador', therapist: 'Fisioterapeuta', receptionist: 'Recepcionista' }
+    const payload = { fields: { Correo: email, Nombre: name, Rol: roles[role], Estado: status, PasswordHash: await hashPassword(password) } }
+    const created = await fetch(`${upstream}/api/v3/data/${encodeURIComponent(baseId)}/${encodeURIComponent(tableId)}/records`, { method: 'POST', headers: { ...headers, 'content-type': 'application/json' }, body: JSON.stringify(payload) })
+    if (!created.ok) return json(502, { error: 'NocoDB no pudo crear la cuenta. Revisa los nombres y permisos de las columnas.' })
+    return json(201, { ok: true, user: { email, name, role } })
   }
 
   if (path !== 'login' || method !== 'POST') return json(404, { error: 'Ruta no encontrada.' })

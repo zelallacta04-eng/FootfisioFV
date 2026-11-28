@@ -101,3 +101,7 @@ La lista de especialistas se carga desde los usuarios activos de tipo fisioterap
 
 ## Fase 4 — Gestión clínica
 Consulta `CONFIGURACION_MODULO_CLINICO.md` para crear las tablas HistoriasClinicas, EvaluacionesClinicas y EvolucionClinica, configurar sus IDs privados en Netlify y conocer los endpoints. No utilizar con datos clínicos reales hasta completar la revisión de seguridad y privacidad descrita en dicho documento.
+
+## Gestión de cuentas de acceso
+
+La administración puede crear cuentas desde **Usuarios → Añadir usuario**. Al crear un integrante, el sistema guarda sus datos de personal en `Usuarios` y crea sus credenciales protegidas en `UsuariosAuth`. Consulta `CONFIGURACION_USUARIOS_AUTH.md` para crear la tabla privada en NocoDB, configurar las variables de Netlify y registrar la primera cuenta administradora.

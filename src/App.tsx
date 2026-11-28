@@ -432,19 +432,36 @@ function UserForm({ initial, onSave, onClose }: {
   initial?: Partial<UserRecord>; onSave: (u: UserRecord) => void; onClose: () => void
 }) {
   const [form, setForm] = useState({
-    name: initial?.name ?? '', role: initial?.role ?? 'Fisioterapeuta',
+    name: initial?.name ?? '', role: initial?.role ?? 'Recepcionista',
     email: initial?.email ?? '', phone: initial?.phone ?? '', status: initial?.status ?? 'Activo' as ActiveStatus,
+    password: '',
   })
+  const [loading, setLoading] = useState(false)
+  const [error, setError] = useState('')
   const set = (k: string, v: string) => setForm(f => ({ ...f, [k]: v }))
-  const handleSave = () => {
-    if (!form.name || !form.email) return
-    onSave({ id: initial?.id ?? ++nextId, ...form, status: form.status as ActiveStatus, initials: getInitials(form.name), color: initial?.color ?? AVATAR_COLORS[nextId % AVATAR_COLORS.length] })
-    onClose()
+  const handleSave = async () => {
+    if (!form.name.trim() || !form.email.trim()) { setError('Completa el nombre y el correo electrónico.'); return }
+    if (!initial?.id && form.password.length < 12) { setError('La contraseña debe tener al menos 12 caracteres.'); return }
+    setLoading(true); setError('')
+    try {
+      if (!initial?.id) {
+        const roleMap: Record<string, string> = { Administrador:'admin', Fisioterapeuta:'therapist', Recepcionista:'receptionist' }
+        const response = await fetch('/api/auth/users', {
+          method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ name: form.name.trim(), email: form.email.trim(), role: roleMap[form.role], password: form.password, status: form.status }),
+        })
+        const body = await response.json().catch(() => ({}))
+        if (!response.ok) throw new Error(body.error || 'No se pudo crear la cuenta de acceso.')
+      }
+      onSave({ id: initial?.id ?? ++nextId, name: form.name.trim(), role: form.role, email: form.email.trim(), phone: form.phone, status: form.status as ActiveStatus, initials: getInitials(form.name), color: initial?.color ?? AVATAR_COLORS[nextId % AVATAR_COLORS.length] })
+      onClose()
+    } catch (e) { setError(e instanceof Error ? e.message : 'No se pudo guardar el usuario.') }
+    finally { setLoading(false) }
   }
   return (
     <>
       <div style={{ display:'flex', flexDirection:'column', gap:16 }}>
-        <FormField label="Nombre completo"><input type="text" value={form.name} onChange={e => set('name', e.target.value)} placeholder="Nombre y apellidos" /></FormField>
+        <FormField label="Nombre completo"><input type="text" value={form.name} onChange={e => set('name', e.target.value)} placeholder="Nombre y apellidos" maxLength={120} /></FormField>
         <FormField label="Rol">
           <select value={form.role} onChange={e => set('role', e.target.value)}>
             {['Administrador','Fisioterapeuta','Recepcionista'].map(r => <option key={r}>{r}</option>)}
@@ -454,13 +471,19 @@ function UserForm({ initial, onSave, onClose }: {
           <FormField label="Correo electrónico"><input type="email" value={form.email} onChange={e => set('email', e.target.value)} placeholder="correo@footfisio.com" /></FormField>
           <FormField label="Teléfono"><input type="text" value={form.phone} onChange={e => set('phone', e.target.value)} placeholder="+51 999 999 999" /></FormField>
         </FormRow>
+        {!initial?.id && <FormField label="Contraseña inicial (mínimo 12 caracteres)"><input type="password" value={form.password} onChange={e => set('password', e.target.value)} autoComplete="new-password" minLength={12} placeholder="Crea una contraseña segura" /></FormField>}
         <FormField label="Estado">
           <select value={form.status} onChange={e => set('status', e.target.value)}>
             {(['Activo','Inactivo'] as ActiveStatus[]).map(s => <option key={s}>{s}</option>)}
           </select>
         </FormField>
+        {error && <p role="alert" style={{ margin:0, padding:10, borderRadius:8, background:'#fee2e2', color:'#991b1b', fontSize:13 }}>{error}</p>}
+        {!initial?.id && <p style={{ margin:0, color:'#64756b', fontSize:12, lineHeight:1.5 }}>También se creará una cuenta en UsuariosAuth para que esta persona pueda iniciar sesión con el rol seleccionado.</p>}
       </div>
-      <ModalActions onClose={onClose} onSave={handleSave} saveLabel={initial?.id ? 'Actualizar usuario' : 'Crear usuario'} />
+      <div style={{ display:'flex', justifyContent:'flex-end', gap:10, marginTop:24 }}>
+        <button className="btn-secondary" onClick={onClose} disabled={loading}>Cancelar</button>
+        <button className="btn-primary" onClick={() => void handleSave()} disabled={loading}>{loading ? 'Creando…' : initial?.id ? 'Actualizar usuario' : 'Crear usuario y acceso'}</button>
+      </div>
     </>
   )
 }
