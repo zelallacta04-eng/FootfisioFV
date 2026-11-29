@@ -15,6 +15,10 @@ export class ClinicalService {
   private canSee(record: any, actor: ClinicalActor) {
     return actor.role === 'admin' || String(record.fields?.ProfesionalCorreo || '').toLowerCase() === actor.email.toLowerCase()
   }
+  async listPatients(_actor: ClinicalActor) {
+    const all = await this.patients.list()
+    return all.map(r => ({ id: r.id, ...r.fields }))
+  }
   async listRecords(actor: ClinicalActor) {
     const all = await this.records.list()
     return all.filter(r => this.canSee(r, actor)).map(r => ({ id: r.id, ...r.fields }))
