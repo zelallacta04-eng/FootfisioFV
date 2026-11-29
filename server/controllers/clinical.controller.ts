@@ -11,6 +11,7 @@ export class ClinicalController {
     const parts = url.pathname.replace(/^\/(?:api\/clinical|\.netlify\/functions\/clinical)\/?/, '').split('/').filter(Boolean)
     const [resource, rawId] = parts; const recordId = rawId ? id(rawId) : undefined; const method = request.method.toUpperCase()
     try {
+      if (resource === 'patients' && method === 'GET') return json(200, { data: await this.service.listPatients(actor) })
       if (resource === 'records') {
         if (method === 'GET' && !recordId) return json(200, { data: await this.service.listRecords(actor) })
         if (method === 'GET' && recordId) return json(200, { data: await this.service.getRecord(recordId, actor) })
