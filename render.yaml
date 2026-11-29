@@ -19,3 +19,14 @@ services:
         sync: false
       - key: AUTH_SESSION_SECRET
         generateValue: true
+      # Correo de confirmación de citas (opcional). Ver CONFIGURAR_CORREO_CITAS.md
+      - key: MAILJET_API_KEY
+        sync: false
+      - key: MAILJET_SECRET_KEY
+        sync: false
+      - key: BREVO_API_KEY
+        sync: false
+      - key: MAIL_FROM_EMAIL
+        sync: false
+      - key: MAIL_FROM_NAME
+        value: FootFisio

@@ -898,9 +898,10 @@ function LandingPage({ onBook, onStaff }: { onBook: () => void; onStaff: () => v
 
 // ─── Public booking ────────────────────────────────────────────────────────
 
-function PublicBooking({ onBack, onBook }: { onBack: () => void; onBook: (appointment: Appointment) => Promise<void> }) {
+function PublicBooking({ onBack, onBook }: { onBack: () => void; onBook: (appointment: Appointment) => Promise<boolean> }) {
   const today = new Date().toISOString().slice(0, 10)
   const [sent, setSent] = useState(false)
+  const [emailSent, setEmailSent] = useState(false)
   const [form, setForm] = useState({
     patient:'', email:'', phone:'', date:today, time:'09:00',
     treatment:'Valoración inicial', doctor:'',
@@ -929,12 +930,13 @@ function PublicBooking({ onBack, onBook }: { onBack: () => void; onBook: (appoin
     const id = ++nextId
     const website = (event.currentTarget.elements.namedItem('website') as HTMLInputElement | null)?.value || ''
     try {
-      await onBook({
+      const result = await onBook({
         id, date:form.date, time:form.time, duration:'50 min', patient:form.patient,
         email:form.email, phone:form.phone, initials:getInitials(form.patient),
         color:AVATAR_COLORS[id % AVATAR_COLORS.length], treatment:form.treatment,
         doctor:form.doctor, status:'En espera', privacyAccepted, website,
       })
+      setEmailSent(Boolean(result))
       setSent(true)
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'No se pudo enviar la solicitud. Inténtalo nuevamente.')
@@ -959,7 +961,7 @@ function PublicBooking({ onBack, onBook }: { onBack: () => void; onBook: (appoin
           <h1 style={{ fontSize:40, lineHeight:1.12, letterSpacing:'-1px', margin:'0 0 18px' }}>Tu recuperación puede empezar hoy.</h1>
           <p style={{ color:'#b7e4c7', lineHeight:1.7, margin:0 }}>Elige el horario que mejor te venga. Nuestro equipo revisará la solicitud y te confirmará la cita.</p>
           <div style={{ display:'grid', gap:12, marginTop:32 }}>
-            {['Sin registro ni contraseña','Confirmación por correo o teléfono','Atención personalizada de 50 minutos'].map(item => (
+            {['Sin registro ni contraseña','Confirmación por teléfono, y por correo si lo indicas','Atención personalizada de 50 minutos'].map(item => (
               <div key={item} style={{ display:'flex', alignItems:'center', gap:10, color:'#d8f3dc', fontSize:14 }}>
                 <span style={{ width:24, height:24, borderRadius:'50%', background:'rgba(82,183,136,0.18)', color:'#74c69d', display:'flex', alignItems:'center', justifyContent:'center' }}><Ic.Check /></span>
                 {item}
@@ -985,8 +987,9 @@ function PublicBooking({ onBack, onBook }: { onBack: () => void; onBook: (appoin
                   <input type="text" value={form.patient} onChange={e => set('patient', e.target.value)} placeholder="Ej. Laura Sánchez" required />
                 </FormField>
                 <FormRow>
-                  <FormField label="Correo electrónico">
-                    <input type="email" value={form.email} onChange={e => set('email', e.target.value)} placeholder="tu@correo.com" required />
+                  <FormField label="Correo electrónico (opcional)">
+                    <input type="email" value={form.email} onChange={e => set('email', e.target.value)} placeholder="tu@correo.com" />
+                    <span style={{ display:'block', marginTop:6, color:'#6b8c78', fontSize:12 }}>Si lo escribes, te enviaremos un correo con los datos de tu solicitud.</span>
                   </FormField>
                   <FormField label="Teléfono">
                     <input type="text" value={form.phone} onChange={e => set('phone', e.target.value)} placeholder="+51 999 999 999" required />
@@ -1029,7 +1032,7 @@ function PublicBooking({ onBack, onBook }: { onBack: () => void; onBook: (appoin
             <div style={{ background:'white', border:'1px solid #e2ebe5', borderRadius:18, padding:40, textAlign:'center', boxShadow:'0 18px 50px rgba(22,45,32,0.08)' }}>
               <div style={{ width:64, height:64, borderRadius:'50%', background:'#d1fae5', color:'#047857', display:'flex', alignItems:'center', justifyContent:'center', margin:'0 auto 20px' }}><Ic.Check /></div>
               <h2 style={{ fontSize:26, color:'#162d20', margin:'0 0 10px' }}>Solicitud enviada</h2>
-              <p style={{ color:'#6b8c78', lineHeight:1.7, margin:'0 0 24px' }}>Gracias, {form.patient}. Hemos reservado provisionalmente el {new Date(`${form.date}T12:00:00`).toLocaleDateString('es-ES')} a las {form.time}. Te contactaremos para confirmarla.</p>
+              <p style={{ color:'#6b8c78', lineHeight:1.7, margin:'0 0 24px' }}>Gracias, {form.patient}. Hemos reservado provisionalmente el {new Date(`${form.date}T12:00:00`).toLocaleDateString('es-ES')} a las {form.time}. Te contactaremos para confirmarla.{emailSent && form.email ? ` Te enviamos un correo a ${form.email} con los datos de tu solicitud.` : ''}</p>
               <button className="btn-primary" onClick={onBack}>Volver al inicio</button>
             </div>
           )}
@@ -1751,6 +1754,7 @@ export default function App() {
       })
       const body = await response.json().catch(() => ({}))
       if (!response.ok) throw new Error(body.error || 'No se pudo registrar la solicitud.')
+      return body.emailSent === true
     }} />
   }
   if (!isLoggedIn) return <LoginPage role={entryRole as Role} onLogin={handleLogin} onBack={() => setEntryRole(null)} />

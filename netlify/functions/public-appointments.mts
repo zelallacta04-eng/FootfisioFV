@@ -1,4 +1,5 @@
 import { NocoDbDao } from '../../server/dao/nocodb.dao.ts'
+import { canSendEmail, emailConfigured, sendAppointmentEmail } from '../../server/email.ts'
 
 const json = (status: number, body: Record<string, unknown>) => new Response(JSON.stringify(body), {
   status,
@@ -32,7 +33,7 @@ export default async (request: Request) => {
   const treatment = clean(input?.treatment)
   const specialistName = clean(input?.specialist)
   if (name.length < 3 || name.length > 120) return json(400, { error: 'Escribe tu nombre y apellidos (3 a 120 caracteres).' })
-  if (!emailOk(email)) return json(400, { error: 'Introduce un correo electrónico válido.' })
+  if (email && !emailOk(email)) return json(400, { error: 'El correo electrónico no es válido. Corrígelo o déjalo en blanco.' })
   if (!/^\+?[0-9\s()-]{7,25}$/.test(phone)) return json(400, { error: 'Introduce un teléfono válido.' })
   if (!validDate(date) || !/^([01]\d|2[0-3]):[0-5]\d$/.test(time)) return json(400, { error: 'La fecha u hora no son válidas.' })
   if (new Date(`${date}T${time}:00-05:00`).getTime() < Date.now() + 30 * 60 * 1000) return json(400, { error: 'Selecciona una fecha y hora futura con al menos 30 minutos de anticipación.' })
@@ -65,7 +66,12 @@ export default async (request: Request) => {
     })
     if (conflict) return json(409, { error: 'Ese horario ya no está disponible. Elige otra hora.' })
 
-    let patient = patients.find(row => String(row.fields.Correo || '').trim().toLowerCase() === email)
+    const digits = (value: unknown) => String(value || '').replace(/\D/g, '')
+    const sameName = (row: { fields: Record<string, unknown> }) => `${row.fields.Nombres || ''} ${row.fields.Apellidos || ''}`.trim().toLocaleLowerCase() === name.toLocaleLowerCase()
+    // Con correo se busca por correo; sin correo se busca por teléfono y nombre para no duplicar pacientes.
+    let patient = email
+      ? patients.find(row => String(row.fields.Correo || '').trim().toLowerCase() === email)
+      : patients.find(row => digits(row.fields['Teléfono']) === digits(phone) && sameName(row))
     if (!patient) {
       const nameParts = name.split(/\s+/).filter(Boolean)
       const nombres = nameParts.shift() || name
@@ -74,7 +80,7 @@ export default async (request: Request) => {
         Nombres: nombres,
         Apellidos: apellidos,
         'Teléfono': phone,
-        Correo: email,
+        Correo: email || null,
         'Condición': treatment,
         Estado: 'Activo',
       })
@@ -87,7 +93,13 @@ export default async (request: Request) => {
       Motivo: treatment,
       Estado: 'En espera',
     })
-    return json(201, { ok: true, appointmentId: appointment.id, status: 'En espera', message: 'Solicitud registrada. Recepción debe confirmar la cita.' })
+    // Correo opcional: solo se envía si la persona lo escribió y el servicio está configurado.
+    let emailSent = false
+    if (email && emailConfigured()) {
+      const client = (request.headers.get('x-forwarded-for') || 'local').split(',')[0].trim()
+      if (canSendEmail(email, client)) emailSent = await sendAppointmentEmail({ to: email, patientName: name, start, specialist: String(specialist.fields.Nombre || specialistName) })
+    }
+    return json(201, { ok: true, appointmentId: appointment.id, status: 'En espera', emailSent, message: 'Solicitud registrada. Recepción debe confirmar la cita.' })
   } catch (error) {
     return json(503, { error: 'No se pudo registrar la solicitud en este momento. Inténtalo más tarde.' })
   }
