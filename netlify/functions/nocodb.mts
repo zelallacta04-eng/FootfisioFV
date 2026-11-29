@@ -37,11 +37,18 @@ export default async (request: Request) => {
     const usersId = Netlify.env.get('VITE_TABLA_USUARIOS') || 'msrcxg03ha26sx7'
     const tableRoles: Record<string, string[]> = {
       [patientsId]: ['admin', 'receptionist'], [appointmentsId]: ['admin', 'receptionist'],
-      [paymentsId]: ['admin', 'receptionist'], [historyId]: ['admin'],
+      [paymentsId]: ['admin', 'receptionist'], [historyId]: ['admin', 'therapist'],
       [sequencesId]: ['admin'], [usersId]: ['admin'],
     }
     const allowed = tableRoles[tableId]
     if (!allowed || !allowed.includes(session.role)) return json(403, 'Tu perfil no tiene permiso para acceder a esta tabla.')
+      if (
+  tableId === historyId &&
+  session.role === 'therapist' &&
+  request.method === 'DELETE'
+) {
+  return json(403, 'El fisioterapeuta no tiene permiso para eliminar historias clínicas.')
+}
     if ([patientsId, appointmentsId].includes(tableId) && !['GET', 'HEAD'].includes(request.method)) return json(403, 'Las modificaciones de pacientes y citas deben realizarse mediante la API clínica protegida.')
     if (tableId === usersId && request.method !== 'GET' && session.role !== 'admin') return json(403, 'Solo administración puede modificar usuarios.')
   }
