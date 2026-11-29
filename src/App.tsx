@@ -123,12 +123,12 @@ function Avatar({ initials, color, size = 36 }: { initials: string; color: strin
 }
 
 function Card({ children, style }: { children: React.ReactNode; style?: React.CSSProperties }) {
-  return <div style={{ background:'white', borderRadius:14, border:'1px solid #e2ebe5', padding:24, ...style }}>{children}</div>
+  return <div className="ui-card" style={{ background:'white', borderRadius:14, border:'1px solid #e2ebe5', padding:24, ...style }}>{children}</div>
 }
 
 function PageHeader({ title, sub, action }: { title: string; sub?: string; action?: React.ReactNode }) {
   return (
-    <div style={{ display:'flex', alignItems:'flex-start', justifyContent:'space-between', marginBottom:28 }}>
+    <div className="page-header" style={{ display:'flex', alignItems:'flex-start', justifyContent:'space-between', marginBottom:28 }}>
       <div>
         <h1 style={{ fontFamily:'Instrument Sans', fontSize:24, fontWeight:700, color:'#162d20', margin:0, letterSpacing:'-0.5px' }}>{title}</h1>
         {sub && <p style={{ fontSize:14, color:'#6b8c78', marginTop:4, margin:'4px 0 0' }}>{sub}</p>}
@@ -190,7 +190,7 @@ function Modal({ title, onClose, children, wide }: { title: string; onClose: () 
   return (
     <div style={{ position:'fixed', inset:0, background:'rgba(22,45,32,0.55)', zIndex:1000, display:'flex', alignItems:'center', justifyContent:'center', backdropFilter:'blur(2px)' }}
       onClick={e => { if (e.target === e.currentTarget) onClose() }}>
-      <div style={{ background:'white', borderRadius:18, padding:'28px 32px', width:`min(${wide ? 700 : 520}px, 95vw)`, maxHeight:'90vh', overflowY:'auto', boxShadow:'0 20px 60px rgba(22,45,32,0.25)' }}>
+      <div className="modal-box" style={{ background:'white', borderRadius:18, padding:'28px 32px', width:`min(${wide ? 700 : 520}px, 95vw)`, maxHeight:'90vh', overflowY:'auto', boxShadow:'0 20px 60px rgba(22,45,32,0.25)' }}>
         <div style={{ display:'flex', alignItems:'center', justifyContent:'space-between', marginBottom:24 }}>
           <h3 style={{ fontFamily:'Instrument Sans', fontSize:19, fontWeight:700, color:'#162d20', margin:0 }}>{title}</h3>
           <button onClick={onClose} style={{ width:32, height:32, borderRadius:8, border:'none', background:'#f0f4f1', cursor:'pointer', display:'flex', alignItems:'center', justifyContent:'center', color:'#6b8c78' }}><Ic.X /></button>
@@ -211,12 +211,12 @@ function FormField({ label, children }: { label: string; children: React.ReactNo
 }
 
 function FormRow({ children }: { children: React.ReactNode }) {
-  return <div style={{ display:'grid', gridTemplateColumns:'1fr 1fr', gap:16 }}>{children}</div>
+  return <div className="form-row" style={{ display:'grid', gridTemplateColumns:'1fr 1fr', gap:16 }}>{children}</div>
 }
 
 function ModalActions({ onClose, onSave, saveLabel = 'Guardar' }: { onClose: () => void; onSave: () => void; saveLabel?: string }) {
   return (
-    <div style={{ display:'flex', justifyContent:'flex-end', gap:10, marginTop:24 }}>
+    <div className="modal-actions" style={{ display:'flex', justifyContent:'flex-end', gap:10, marginTop:24 }}>
       <button className="btn-secondary" onClick={onClose}>Cancelar</button>
       <button className="btn-primary" onClick={onSave}>{saveLabel}</button>
     </div>
@@ -574,10 +574,10 @@ const NAV_ITEMS = [
   { id:'arquitectura', label:'Arquitectura de software', icon: Ic.Settings, roles: ['admin'], adminOnly: true },
 ]
 
-function Sidebar({ active, onNav, role }: { active: Page; onNav: (p: Page) => void; role: Role }) {
+function Sidebar({ active, onNav, role, open }: { active: Page; onNav: (p: Page) => void; role: Role; open?: boolean }) {
   const visibleItems = NAV_ITEMS.filter(i => i.roles.includes(role))
   return (
-    <aside style={{ width:208, minHeight:'100vh', background:'#162d20', display:'flex', flexDirection:'column', flexShrink:0, position:'fixed', left:0, top:0, bottom:0, zIndex:100 }}>
+    <aside className={`app-sidebar${open ? ' open' : ''}`} style={{ width:208, minHeight:'100vh', background:'#162d20', display:'flex', flexDirection:'column', flexShrink:0, position:'fixed', left:0, top:0, bottom:0, zIndex:100 }}>
       <div style={{ padding:'22px 20px', borderBottom:'1px solid rgba(255,255,255,0.08)' }}>
         <div style={{ display:'flex', alignItems:'center', gap:10 }}>
           <PulseLogo />
@@ -644,7 +644,7 @@ function AccessChoice({ onSelect, onBack }: { onSelect: (role: EntryRole) => voi
   return (
     <div style={{ minHeight:'100vh', background:'linear-gradient(145deg, #edf4ef 0%, #f8faf8 55%, #e5f0e9 100%)', padding:'40px clamp(24px, 6vw, 80px)', display:'flex', alignItems:'center' }}>
       <div style={{ width:'100%', maxWidth:1080, margin:'0 auto' }}>
-        <div style={{ display:'flex', alignItems:'center', justifyContent:'space-between', marginBottom:48 }}>
+        <div className="access-top" style={{ display:'flex', alignItems:'center', justifyContent:'space-between', marginBottom:48 }}>
           <div style={{ display:'flex', alignItems:'center', gap:12 }}>
             <PulseLogo />
             <div>
@@ -656,10 +656,10 @@ function AccessChoice({ onSelect, onBack }: { onSelect: (role: EntryRole) => voi
         </div>
         <div style={{ maxWidth:620, marginBottom:36 }}>
           <div style={{ color:'#2d6a4f', fontSize:11, fontWeight:700, letterSpacing:'0.14em', textTransform:'uppercase', marginBottom:12 }}>Bienvenido</div>
-          <h1 style={{ color:'#162d20', fontSize:38, lineHeight:1.15, letterSpacing:'-1px', margin:'0 0 12px' }}>¿Cómo quieres acceder?</h1>
+          <h1 className="access-title" style={{ color:'#162d20', fontSize:38, lineHeight:1.15, letterSpacing:'-1px', margin:'0 0 12px' }}>¿Cómo quieres acceder?</h1>
           <p style={{ color:'#6b8c78', fontSize:15, lineHeight:1.7, margin:0 }}>Selecciona tu perfil para mostrarte únicamente las herramientas que necesitas.</p>
         </div>
-        <div style={{ display:'grid', gridTemplateColumns:'repeat(2, minmax(0, 1fr))', gap:18 }}>
+        <div className="access-grid" style={{ display:'grid', gridTemplateColumns:'repeat(2, minmax(0, 1fr))', gap:18 }}>
           {options.map(option => (
             <button key={option.role} onClick={() => onSelect(option.role)} className="access-card"
               style={{ background:'white', border:'1px solid #e2ebe5', borderRadius:16, padding:24, textAlign:'left', cursor:'pointer', display:'flex', alignItems:'center', gap:18, fontFamily:'Inter', boxShadow:'0 8px 30px rgba(22,45,32,0.05)' }}>
@@ -724,8 +724,8 @@ function LoginPage({ role, onLogin, onBack }: { role: Role; onLogin: (name: stri
   }[role]
 
   return (
-    <div style={{ minHeight:'100vh', display:'flex', background:'linear-gradient(135deg, #162d20 0%, #1a3d2b 60%, #0d1f15 100%)' }}>
-      <div style={{ flex:1, display:'flex', flexDirection:'column', justifyContent:'center', padding:'60px', color:'white', position:'relative', overflow:'hidden' }}>
+    <div className="login-split" style={{ minHeight:'100vh', display:'flex', background:'linear-gradient(135deg, #162d20 0%, #1a3d2b 60%, #0d1f15 100%)' }}>
+      <div className="login-hero" style={{ flex:1, display:'flex', flexDirection:'column', justifyContent:'center', padding:'60px', color:'white', position:'relative', overflow:'hidden' }}>
         <div style={{ position:'absolute', inset:0, opacity:0.06, backgroundImage:'radial-gradient(circle at 20% 50%, #52b788 0%, transparent 55%), radial-gradient(circle at 80% 20%, #74c69d 0%, transparent 40%)' }}/>
         <div style={{ position:'relative' }}>
           <div style={{ display:'flex', alignItems:'center', gap:14, marginBottom:56 }}>
@@ -735,13 +735,13 @@ function LoginPage({ role, onLogin, onBack }: { role: Role; onLogin: (name: stri
               <div style={{ fontSize:11, color:'#74c69d', letterSpacing:'0.12em', textTransform:'uppercase', marginTop:1 }}>Gestión Clínica</div>
             </div>
           </div>
-          <h1 style={{ fontFamily:'Instrument Sans', fontSize:42, fontWeight:700, lineHeight:1.15, marginBottom:18, letterSpacing:'-1px' }}>
+          <h1 className="login-h1" style={{ fontFamily:'Instrument Sans', fontSize:42, fontWeight:700, lineHeight:1.15, marginBottom:18, letterSpacing:'-1px' }}>
             Cada paso cuenta<br /><span style={{ color:'#52b788' }}>en su recuperación.</span>
           </h1>
           <p style={{ fontSize:16, lineHeight:1.7, color:'#b7e4c7', maxWidth:380, margin:'0 0 56px' }}>
             Organiza tus citas, acompaña a tus pacientes y dedica más tiempo a lo que realmente importa.
           </p>
-          <div style={{ display:'flex', gap:48 }}>
+          <div className="login-stats" style={{ display:'flex', gap:48 }}>
             {[{ n:'24/7', l:'Acceso seguro' },{ n:'3', l:'Perfiles de acceso' },{ n:'1', l:'Panel integrado' }].map(s => (
               <div key={s.n}>
                 <div style={{ fontFamily:'Instrument Sans', fontSize:28, fontWeight:700, color:'#52b788' }}>{s.n}</div>
@@ -751,7 +751,7 @@ function LoginPage({ role, onLogin, onBack }: { role: Role; onLogin: (name: stri
           </div>
         </div>
       </div>
-      <div style={{ width:'min(460px,100%)', display:'flex', alignItems:'center', justifyContent:'center', padding:'40px 32px', background:'#f0f4f1' }}>
+      <div className="login-form-side" style={{ width:'min(460px,100%)', display:'flex', alignItems:'center', justifyContent:'center', padding:'40px 32px', background:'#f0f4f1' }}>
         <div style={{ width:'100%', maxWidth:400 }}>
           <button onClick={onBack} style={{ display:'flex', alignItems:'center', gap:7, background:'none', border:'none', padding:0, marginBottom:26, color:'#6b8c78', cursor:'pointer', fontFamily:'Inter', fontSize:13, fontWeight:600 }}>
             <span style={{ display:'flex', transform:'rotate(180deg)' }}><Ic.Arrow /></span> Cambiar tipo de acceso
@@ -944,7 +944,7 @@ function PublicBooking({ onBack, onBook }: { onBack: () => void; onBook: (appoin
   }
 
   return (
-    <div style={{ minHeight:'100vh', background:'#f0f4f1', display:'grid', gridTemplateColumns:'minmax(300px, 0.9fr) minmax(480px, 1.1fr)' }}>
+    <div className="booking-split" style={{ minHeight:'100vh', background:'#f0f4f1', display:'grid', gridTemplateColumns:'minmax(300px, 0.9fr) minmax(480px, 1.1fr)' }}>
       <div style={{ background:'linear-gradient(145deg, #162d20 0%, #24563e 100%)', color:'white', padding:'48px clamp(32px, 6vw, 80px)', display:'flex', flexDirection:'column', justifyContent:'space-between', position:'relative', overflow:'hidden' }}>
         <div style={{ position:'absolute', width:360, height:360, borderRadius:'50%', background:'rgba(82,183,136,0.12)', right:-120, bottom:-100 }} />
         <div style={{ position:'relative' }}>
@@ -958,7 +958,7 @@ function PublicBooking({ onBack, onBook }: { onBack: () => void; onBook: (appoin
         </div>
         <div style={{ position:'relative', maxWidth:440 }}>
           <div style={{ fontSize:11, color:'#74c69d', letterSpacing:'0.14em', textTransform:'uppercase', fontWeight:700, marginBottom:16 }}>Solicitud de cita online</div>
-          <h1 style={{ fontSize:40, lineHeight:1.12, letterSpacing:'-1px', margin:'0 0 18px' }}>Tu recuperación puede empezar hoy.</h1>
+          <h1 className="booking-h1" style={{ fontSize:40, lineHeight:1.12, letterSpacing:'-1px', margin:'0 0 18px' }}>Tu recuperación puede empezar hoy.</h1>
           <p style={{ color:'#b7e4c7', lineHeight:1.7, margin:0 }}>Elige el horario que mejor te venga. Nuestro equipo revisará la solicitud y te confirmará la cita.</p>
           <div style={{ display:'grid', gap:12, marginTop:32 }}>
             {['Sin registro ni contraseña','Confirmación por teléfono, y por correo si lo indicas','Atención personalizada de 50 minutos'].map(item => (
@@ -973,7 +973,7 @@ function PublicBooking({ onBack, onBook }: { onBack: () => void; onBook: (appoin
           <span style={{ transform:'rotate(180deg)', display:'flex' }}><Ic.Arrow /></span> Volver a FootFisio
         </button>
       </div>
-      <div style={{ padding:'48px clamp(32px, 7vw, 96px)', display:'flex', alignItems:'center' }}>
+      <div className="booking-form-side" style={{ padding:'48px clamp(32px, 7vw, 96px)', display:'flex', alignItems:'center' }}>
         <div style={{ width:'100%', maxWidth:620, margin:'0 auto' }}>
           {!sent ? (
             <>
@@ -981,7 +981,7 @@ function PublicBooking({ onBack, onBook }: { onBack: () => void; onBook: (appoin
                 <h2 style={{ fontSize:28, color:'#162d20', margin:'0 0 6px' }}>Solicita tu cita</h2>
                 <p style={{ color:'#6b8c78', fontSize:14, margin:0 }}>Completa tus datos y selecciona una fecha disponible.</p>
               </div>
-              <form onSubmit={submit} style={{ background:'white', border:'1px solid #e2ebe5', borderRadius:18, padding:28, boxShadow:'0 18px 50px rgba(22,45,32,0.08)', display:'flex', flexDirection:'column', gap:18 }}>
+              <form className="booking-form" onSubmit={submit} style={{ background:'white', border:'1px solid #e2ebe5', borderRadius:18, padding:28, boxShadow:'0 18px 50px rgba(22,45,32,0.08)', display:'flex', flexDirection:'column', gap:18 }}>
                 <input type="text" name="website" tabIndex={-1} autoComplete="off" aria-hidden="true" style={{ position:'absolute', left:'-10000px', width:1, height:1 }} />
                 <FormField label="Nombre y apellidos">
                   <input type="text" value={form.patient} onChange={e => set('patient', e.target.value)} placeholder="Ej. Laura Sánchez" required />
@@ -1050,16 +1050,16 @@ function InicioPag({ appointments, onNav, role }: { appointments: Appointment[];
   const confirmed = appointments.filter(a => a.status === 'Confirmada' || a.status === 'En espera').length
   return (
     <div>
-      <div style={{ borderRadius:16, background:'linear-gradient(135deg, #1a3d2b 0%, #162d20 100%)', padding:'36px 40px', display:'flex', alignItems:'center', gap:32, marginBottom:32, position:'relative', overflow:'hidden' }}>
+      <div className="dash-hero" style={{ borderRadius:16, background:'linear-gradient(135deg, #1a3d2b 0%, #162d20 100%)', padding:'36px 40px', display:'flex', alignItems:'center', gap:32, marginBottom:32, position:'relative', overflow:'hidden' }}>
         <div style={{ flex:1, position:'relative' }}>
           <div style={{ fontSize:11, color:'#52b788', letterSpacing:'0.14em', textTransform:'uppercase', fontWeight:600, marginBottom:12 }}>• {role === 'therapist' ? 'Tu jornada de hoy' : 'Tu clínica, en movimiento'}</div>
-          <h2 style={{ fontFamily:'Instrument Sans', fontSize:32, fontWeight:700, color:'white', margin:'0 0 12px', letterSpacing:'-0.8px', lineHeight:1.2 }}>{role === 'therapist' ? <>Todo preparado para<br />tus pacientes de hoy.</> : <>Cada paso cuenta<br />en su recuperación.</>}</h2>
+          <h2 className="dash-hero-h2" style={{ fontFamily:'Instrument Sans', fontSize:32, fontWeight:700, color:'white', margin:'0 0 12px', letterSpacing:'-0.8px', lineHeight:1.2 }}>{role === 'therapist' ? <>Todo preparado para<br />tus pacientes de hoy.</> : <>Cada paso cuenta<br />en su recuperación.</>}</h2>
           <p style={{ fontSize:14, color:'#b7e4c7', margin:'0 0 20px', lineHeight:1.6, maxWidth:380 }}>{role === 'therapist' ? 'Consulta tus próximas sesiones, tratamientos y estados sin perder detalle.' : 'Organiza tus citas, acompaña a tus pacientes y dedica más tiempo a lo que realmente importa.'}</p>
           <button onClick={() => onNav('agenda')} style={{ display:'inline-flex', alignItems:'center', gap:8, color:'white', background:'none', border:'none', cursor:'pointer', fontFamily:'Inter', fontSize:14, fontWeight:600, padding:0 }}>
             Ver agenda de hoy <Ic.Arrow />
           </button>
         </div>
-        <div style={{ width:160, height:140, borderRadius:14, overflow:'hidden', flexShrink:0, background:'rgba(82,183,136,0.1)' }}>
+        <div className="dash-hero-img" style={{ width:160, height:140, borderRadius:14, overflow:'hidden', flexShrink:0, background:'rgba(82,183,136,0.1)' }}>
           <img src="https://images.unsplash.com/photo-1576091160550-2173dba999ef?w=320&h=280&fit=crop&auto=format" alt="Fisioterapeuta" style={{ width:'100%', height:'100%', objectFit:'cover' }}/>
         </div>
       </div>
@@ -1072,13 +1072,13 @@ function InicioPag({ appointments, onNav, role }: { appointments: Appointment[];
           <Ic.Calendar />{today.charAt(0).toUpperCase()+today.slice(1)}
         </div>
       </div>
-      <div style={{ display:'grid', gridTemplateColumns:'repeat(4, 1fr)', gap:16, marginBottom:28 }}>
+      <div className="stat-grid" style={{ display:'grid', gridTemplateColumns:'repeat(4, 1fr)', gap:16, marginBottom:28 }}>
         <StatCard icon={<Ic.Calendar />} label="Citas programadas" value={String(appointments.length).padStart(2,'0')} sub="Para el día de hoy" iconBg="#e8f5ee" />
         <StatCard icon={<Ic.Users />} label="Citas confirmadas" value={String(confirmed).padStart(2,'0')} sub="Confirmadas hoy" iconBg="#e0f2fe" />
         <StatCard icon={<Ic.Activity />} label="Citas pendientes" value={String(pending).padStart(2,'0')} sub="Por atender hoy" iconBg="#fef3c7" />
         <StatCard icon={<Ic.Card />} label="Atendidas" value={String(appointments.filter(a=>a.status==='Atendida').length).padStart(2,'0')} sub="Completadas hoy" iconBg="#ede9fe" />
       </div>
-      <div style={{ display:'grid', gridTemplateColumns:'1fr 280px', gap:20 }}>
+      <div className="dash-split" style={{ display:'grid', gridTemplateColumns:'1fr 280px', gap:20 }}>
         <Card>
           <div style={{ display:'flex', alignItems:'center', justifyContent:'space-between', marginBottom:20 }}>
             <div>
@@ -1151,7 +1151,7 @@ function AgendaPag({ data, setData, patients }: { data: Appointment[]; setData: 
             <button key={s} onClick={() => setFilter(s)} style={{ padding:'7px 16px', borderRadius:20, border:filter===s?'none':'1.5px solid #e2ebe5', background:filter===s?'#2d6a4f':'white', color:filter===s?'white':'#6b8c78', fontFamily:'Inter', fontSize:13, fontWeight:filter===s?600:400, cursor:'pointer', transition:'all 0.15s' }}>{s}</button>
           ))}
         </div>
-        <table>
+        <div className="table-wrap"><table>
           <thead><tr><th>Fecha</th><th>Hora</th><th>Paciente</th><th>Tratamiento</th><th>Especialista</th><th>Duración</th><th>Estado</th><th></th></tr></thead>
           <tbody>
             {filtered.map(a => (
@@ -1167,7 +1167,7 @@ function AgendaPag({ data, setData, patients }: { data: Appointment[]; setData: 
               </tr>
             ))}
           </tbody>
-        </table>
+        </table></div>
         {filtered.length===0 && <div style={{ textAlign:'center', color:'#9ca3af', padding:'40px 0', fontSize:14 }}>No hay citas con ese estado</div>}
       </Card>
       {modal && (
@@ -1197,7 +1197,7 @@ function PacientesPag({ data, setData }: { data: Patient[]; setData: React.Dispa
           <div style={{ position:'absolute', left:12, top:'50%', transform:'translateY(-50%)', color:'#9ca3af' }}><Ic.Search /></div>
           <input type="text" placeholder="Buscar paciente o condición..." value={search} onChange={e => setSearch(e.target.value)} style={{ paddingLeft:38, fontSize:14 }} />
         </div>
-        <table>
+        <div className="table-wrap"><table>
           <thead><tr><th>Paciente</th><th>Edad</th><th>Condición</th><th>Especialista</th><th>Última visita</th><th>Estado</th><th></th></tr></thead>
           <tbody>
             {filtered.map(p => (
@@ -1212,7 +1212,7 @@ function PacientesPag({ data, setData }: { data: Patient[]; setData: React.Dispa
               </tr>
             ))}
           </tbody>
-        </table>
+        </table></div>
         {filtered.length===0 && <div style={{ textAlign:'center', color:'#9ca3af', padding:'40px 0', fontSize:14 }}>No se encontraron pacientes</div>}
       </Card>
       {modal && (
@@ -1237,7 +1237,7 @@ function HistorialPag({ data, setData, patients }: { data: HistoryEntry[]; setDa
       <PageHeader title="Historial Clínico" sub="Registro completo de sesiones y diagnósticos"
         action={<button className="btn-primary" style={{ display:'flex', alignItems:'center', gap:8 }} onClick={() => setModal('add')}><Ic.Plus /> Nueva entrada</button>} />
       <Card style={{ marginBottom:20 }}>
-        <table>
+        <div className="table-wrap"><table>
           <thead><tr><th>Paciente</th><th>Fecha</th><th>Diagnóstico</th><th>Tratamiento</th><th>Especialista</th><th>Sesión</th><th></th></tr></thead>
           <tbody>
             {data.map(h => (
@@ -1252,7 +1252,7 @@ function HistorialPag({ data, setData, patients }: { data: HistoryEntry[]; setDa
               </tr>
             ))}
           </tbody>
-        </table>
+        </table></div>
       </Card>
       <h4 style={{ fontFamily:'Instrument Sans', fontSize:16, fontWeight:700, color:'#162d20', margin:'0 0 12px' }}>Notas clínicas</h4>
       <div style={{ display:'flex', flexDirection:'column', gap:12 }}>
@@ -1291,14 +1291,14 @@ function PagosPag({ data, setData, patients }: { data: Payment[]; setData: React
     <div>
       <PageHeader title="Pagos" sub="Gestiona los pagos y saldos de la clínica"
         action={<button className="btn-primary" style={{ display:'flex', alignItems:'center', gap:8 }} onClick={() => setModal('add')}><Ic.Plus /> Registrar pago</button>} />
-      <div style={{ display:'grid', gridTemplateColumns:'repeat(4, 1fr)', gap:16, marginBottom:24 }}>
+      <div className="stat-grid" style={{ display:'grid', gridTemplateColumns:'repeat(4, 1fr)', gap:16, marginBottom:24 }}>
         <StatCard icon={<Ic.Card />} label="Total facturado" value={`${total}€`} sub="Este mes" iconBg="#e8f5ee" />
         <StatCard icon={<Ic.Check />} label="Cobrado" value={`${paid}€`} sub="Pagos recibidos" iconBg="#d1fae5" />
         <StatCard icon={<Ic.Activity />} label="Pendiente" value={`${pending}€`} sub="Por cobrar" iconBg="#fef3c7" />
         <StatCard icon={<Ic.X />} label="Vencido" value={`${overdue}€`} sub="Sin cobrar" iconBg="#fee2e2" />
       </div>
       <Card>
-        <table>
+        <div className="table-wrap"><table>
           <thead><tr><th>Paciente</th><th>Concepto</th><th>Importe</th><th>Fecha</th><th>Método</th><th>Estado</th><th></th></tr></thead>
           <tbody>
             {data.map(p => (
@@ -1313,7 +1313,7 @@ function PagosPag({ data, setData, patients }: { data: Payment[]; setData: React
               </tr>
             ))}
           </tbody>
-        </table>
+        </table></div>
       </Card>
       {modal && (
         <Modal title={modal==='add' ? 'Registrar pago' : 'Editar pago'} onClose={() => setModal(null)}>
@@ -1367,14 +1367,14 @@ function ReportesPag({ role, appointments, payments, patients }: { role: Role; a
         </div>
       </div>
 
-      <div style={{ display:'grid', gridTemplateColumns:'repeat(4, 1fr)', gap:16, marginBottom:20 }}>
+      <div className="stat-grid" style={{ display:'grid', gridTemplateColumns:'repeat(4, 1fr)', gap:16, marginBottom:20 }}>
         <StatCard icon={<Ic.Calendar />} label="Total citas (mes)" value={String(filteredAppts.length)} sub="Filtradas por especialista" iconBg="#e8f5ee" />
         <StatCard icon={<Ic.Users />} label="Pacientes activos" value={String(patients.filter(p=>p.status==='Activo').length)} sub="En seguimiento" iconBg="#e0f2fe" />
         <StatCard icon={<Ic.Card />} label="Ingresos totales" value={`${payments.reduce((s,p)=>s+p.amount,0)}€`} sub="Este mes" iconBg="#ede9fe" />
         <StatCard icon={<Ic.Check />} label="Tasa de atención" value={`${Math.round((appointments.filter(a=>a.status==='Atendida').length/Math.max(appointments.length,1))*100)}%`} sub="Citas completadas" iconBg="#d1fae5" />
       </div>
 
-      <div style={{ display:'grid', gridTemplateColumns:'1fr 1fr', gap:20, marginBottom:20 }}>
+      <div className="two-col" style={{ display:'grid', gridTemplateColumns:'1fr 1fr', gap:20, marginBottom:20 }}>
         <Card>
           <h4 style={{ fontFamily:'Instrument Sans', fontSize:16, fontWeight:700, color:'#162d20', margin:'0 0 20px' }}>Citas por mes</h4>
           <div style={{ display:'flex', alignItems:'flex-end', gap:16, height:140 }}>
@@ -1405,7 +1405,7 @@ function ReportesPag({ role, appointments, payments, patients }: { role: Role; a
         </Card>
       </div>
 
-      <div style={{ display:'grid', gridTemplateColumns:'1fr 1fr', gap:20 }}>
+      <div className="two-col" style={{ display:'grid', gridTemplateColumns:'1fr 1fr', gap:20 }}>
         <Card>
           <h4 style={{ fontFamily:'Instrument Sans', fontSize:16, fontWeight:700, color:'#162d20', margin:'0 0 16px' }}>Top tratamientos (citas filtradas)</h4>
           {[...filteredAppts.reduce((m, a) => { m.set(a.treatment, (m.get(a.treatment)||0)+1); return m }, new Map<string,number>()).entries()]
@@ -1464,7 +1464,7 @@ function UsuariosPag({ role, data, setData }: { role: Role; data: UserRecord[]; 
         </div>
         <button className="btn-primary" style={{ display:'flex', alignItems:'center', gap:8 }} onClick={() => setModal('add')}><Ic.Plus /> Añadir usuario</button>
       </div>
-      <div style={{ display:'grid', gridTemplateColumns:'repeat(2, 1fr)', gap:16 }}>
+      <div className="two-col" style={{ display:'grid', gridTemplateColumns:'repeat(2, 1fr)', gap:16 }}>
         {data.map(u => (
           <Card key={u.id} style={{ display:'flex', alignItems:'center', gap:16, padding:'20px 22px' }}>
             <Avatar initials={u.initials} color={u.color} size={48} />
@@ -1501,7 +1501,7 @@ function SecuenciasPag({ data, setData }: { data: Sequence[]; setData: React.Dis
       <PageHeader title="Secuencias" sub="Protocolos y programas de tratamiento"
         action={<button className="btn-primary" style={{ display:'flex', alignItems:'center', gap:8 }} onClick={() => setModal('add')}><Ic.Plus /> Nuevo protocolo</button>} />
       <Card>
-        <table>
+        <div className="table-wrap"><table>
           <thead><tr><th>Protocolo</th><th>Categoría</th><th>Sesiones</th><th>Duración</th><th>Ejercicios</th><th>Estado</th><th></th></tr></thead>
           <tbody>
             {data.map(s => (
@@ -1516,7 +1516,7 @@ function SecuenciasPag({ data, setData }: { data: Sequence[]; setData: React.Dis
               </tr>
             ))}
           </tbody>
-        </table>
+        </table></div>
       </Card>
       {modal && (
         <Modal title={modal==='add' ? 'Nuevo protocolo' : 'Editar protocolo'} onClose={() => setModal(null)}>
@@ -1541,7 +1541,7 @@ function ConfiguracionPag({ role }: { role: Role }) {
           <Ic.Check /> Cambios guardados correctamente
         </div>
       )}
-      <div style={{ display:'grid', gridTemplateColumns:'1fr 1fr', gap:20 }}>
+      <div className="two-col" style={{ display:'grid', gridTemplateColumns:'1fr 1fr', gap:20 }}>
         <Card>
           <h4 style={{ fontFamily:'Instrument Sans', fontSize:16, fontWeight:700, color:'#162d20', margin:'0 0 20px' }}>Datos de la clínica</h4>
           <div style={{ display:'flex', flexDirection:'column', gap:16 }}>
@@ -1581,7 +1581,7 @@ function ConfiguracionPag({ role }: { role: Role }) {
         {role === 'admin' && (
           <Card style={{ gridColumn:'span 2' }}>
             <h4 style={{ fontFamily:'Instrument Sans', fontSize:16, fontWeight:700, color:'#162d20', margin:'0 0 16px' }}>Panel de administración</h4>
-            <div style={{ display:'grid', gridTemplateColumns:'repeat(3, 1fr)', gap:12 }}>
+            <div className="three-col" style={{ display:'grid', gridTemplateColumns:'repeat(3, 1fr)', gap:12 }}>
               {[
                 { label:'Exportar datos', sub:'Descarga CSV con toda la información' },
                 { label:'Restablecer demo', sub:'Vuelve a los datos iniciales' },
@@ -1649,6 +1649,7 @@ export default function App() {
   const [userEmail, setUserEmail] = useState('')
   const [isLocked, setIsLocked] = useState(false)
   const [page, setPage] = useState<Page>('inicio')
+  const [menuOpen, setMenuOpen] = useState(false)
 
   const [appointments, setAppointments] = useState<Appointment[]>(INIT_APPOINTMENTS)
   const [patients, setPatients] = useState<Patient[]>(INIT_PATIENTS)
@@ -1781,9 +1782,11 @@ export default function App() {
     <>
     {isLocked && <LockScreen userName={userName} userEmail={userEmail} userRole={userRole} onUnlock={() => setIsLocked(false)} onLogout={handleLogout} />}
     <div aria-hidden={isLocked} style={{ display:'flex', minHeight:'100vh', background:'#f0f4f1', visibility: isLocked ? 'hidden' : 'visible' }}>
-      <Sidebar active={page} onNav={setPage} role={userRole} />
-      <main style={{ marginLeft:208, flex:1, padding:'28px 32px', minHeight:'100vh', maxWidth:'calc(100vw - 208px)' }}>
-        <div style={{ display:'flex', alignItems:'center', justifyContent:'flex-end', marginBottom:24, gap:12 }}>
+      <button className="mobile-nav-toggle" onClick={() => setMenuOpen(v => !v)} aria-label="Abrir menú">{menuOpen ? '✕' : '☰'}</button>
+      {menuOpen && <div className="app-backdrop" onClick={() => setMenuOpen(false)} />}
+      <Sidebar active={page} onNav={(p) => { setPage(p); setMenuOpen(false) }} role={userRole} open={menuOpen} />
+      <main className="app-main" style={{ marginLeft:208, flex:1, padding:'28px 32px', minHeight:'100vh', maxWidth:'calc(100vw - 208px)' }}>
+        <div className="app-topbar" style={{ display:'flex', alignItems:'center', justifyContent:'flex-end', marginBottom:24, gap:12 }}>
           <div style={{ display:'flex', alignItems:'center', gap:8 }}>
             <span title="Estado de sincronización" style={{ fontSize:11, color: estadoNoco.includes('Error') || estadoNoco.includes('No se') ? '#b45309' : '#6b8c78', background:'#e8f5ee', padding:'5px 9px', borderRadius:12 }}>{estadoNoco}</span>
             {userRole === 'admin' && (
@@ -1812,7 +1815,7 @@ export default function App() {
           </button>
         </div>
         {pageContent[page]}
-        <footer style={{ marginTop:48, paddingTop:20, borderTop:'1px solid #e2ebe5', display:'flex', justifyContent:'space-between', fontSize:12, color:'#9ca3af' }}>
+        <footer className="app-footer" style={{ marginTop:48, paddingTop:20, borderTop:'1px solid #e2ebe5', display:'flex', justifyContent:'space-between', fontSize:12, color:'#9ca3af' }}>
           <span>© 2026 FootFisio · Sistema académico conectado a NocoDB</span>
           <span>Hecho con cuidado, cada día.</span>
         </footer>
