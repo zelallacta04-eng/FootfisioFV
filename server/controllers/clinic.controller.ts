@@ -14,8 +14,9 @@ export class ClinicController {
       if (method === 'OPTIONS') return response(204, {})
       if (resource === 'specialists' && method === 'GET') return response(200, { data: await this.service.listSpecialists() })
       if (resource === 'patients') {
-        // El fisioterapeuta solo puede consultar (lectura) la lista de pacientes.
+        // El fisioterapeuta puede consultar y editar pacientes, pero no crearlos ni eliminarlos.
         if (user.role === 'therapist' && method === 'GET' && !id) return response(200, { data: await this.service.listPatients() })
+        if (user.role === 'therapist' && method === 'PATCH' && id) return response(200, { data: await this.service.updatePatient(id, await request.json()) })
         if (!['admin','receptionist'].includes(user.role)) return response(403, { error: 'Tu perfil no tiene permiso para gestionar pacientes desde este módulo.' })
         if (method === 'GET' && !id) return response(200, { data: await this.service.listPatients() })
         if (method === 'POST' && !id) return response(201, { data: await this.service.createPatient(await request.json()) })
@@ -23,9 +24,13 @@ export class ClinicController {
         if (method === 'DELETE' && id) return response(200, { data: await this.service.deletePatient(id) })
       }
       if (resource === 'appointments') {
-        // El fisioterapeuta solo consulta SUS citas: se vincula por el correo de su cuenta.
+        // El fisioterapeuta consulta y edita SUS citas (vinculadas por el correo de su cuenta); no crea ni elimina.
         if (user.role === 'therapist' && method === 'GET' && !id) return response(200, { data: await this.service.listAppointmentsForSpecialist(user.email) })
-        if (!['admin','receptionist'].includes(user.role)) return response(403, { error: 'Los fisioterapeutas solo pueden consultar sus propias citas.' })
+        if (user.role === 'therapist' && method === 'PATCH' && id) {
+          const updated = await this.service.updateOwnAppointment(user.email, id, await request.json())
+          return updated ? response(200, { data: updated }) : response(403, { error: 'Solo puedes editar tus propias citas.' })
+        }
+        if (!['admin','receptionist'].includes(user.role)) return response(403, { error: 'Los fisioterapeutas solo pueden consultar y editar sus propias citas.' })
         if (method === 'GET' && !id) return response(200, { data: await this.service.listAppointments() })
         if (method === 'POST' && !id) return response(201, { data: await this.service.createAppointment(await request.json()) })
         if (method === 'PATCH' && id) return response(200, { data: await this.service.updateAppointment(id, await request.json()) })
