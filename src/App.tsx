@@ -1880,5 +1880,3 @@ export default function App() {
     </>
   )
 }
-
-let nextId = 100
