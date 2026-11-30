@@ -451,19 +451,15 @@ export async function cargarTodo(
   // Cada rol consulta solamente las tablas permitidas.
   const permitidos: Modulo[] = [
     ...(role === 'admin' || role === 'therapist'
-  ? ['history' as Modulo]
-  : []),
-
-...(role === 'admin'
-  ? ['sequences' as Modulo]
-  : []),
+      ? ['history' as Modulo, 'sequences' as Modulo]
+      : []),
 
     ...(role === 'admin' || role === 'receptionist'
       ? ['patients' as Modulo, 'appointments' as Modulo, 'payments' as Modulo]
       : []),
 
     ...(role === 'admin'
-      ? ['history' as Modulo, 'sequences' as Modulo]
+      ? ['users' as Modulo]
       : []),
   ]
 
