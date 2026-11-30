@@ -35,6 +35,22 @@ test('fisioterapeuta no puede crear pacientes', async () => {
   assert.equal(result.status, 403)
 })
 
+test('fisioterapeuta puede editar pacientes pero no eliminarlos', async () => {
+  const controller = new ClinicController(service)
+  const user = { email: 'fisio@test.pe', name: 'Fisio', role: 'therapist' }
+  assert.equal((await read(await controller.handle(request('patients/1', 'PATCH', { telefono: '999' }), user))).status, 200)
+  assert.equal((await read(await controller.handle(request('patients/1', 'DELETE'), user))).status, 403)
+})
+
+test('fisioterapeuta edita solo sus citas (otra cita responde 403) y no elimina', async () => {
+  const propias = new Set([7])
+  const controller = new ClinicController({ ...service, updateOwnAppointment: async (e, id, body) => propias.has(id) ? { id, ...body } : null })
+  const user = { email: 'fisio@test.pe', name: 'Fisio', role: 'therapist' }
+  assert.equal((await read(await controller.handle(request('appointments/7', 'PATCH', { estado: 'Confirmada' }), user))).status, 200)
+  assert.equal((await read(await controller.handle(request('appointments/8', 'PATCH', { estado: 'Confirmada' }), user))).status, 403)
+  assert.equal((await read(await controller.handle(request('appointments/7', 'DELETE'), user))).status, 403)
+})
+
 test('fisioterapeuta lista solo sus citas y no puede crear', async () => {
   let emailUsado = ''
   const controller = new ClinicController({ ...service, listAppointmentsForSpecialist: async (e) => { emailUsado = e; return [] } })
