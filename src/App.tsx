@@ -246,18 +246,18 @@ function ModalActions({ onClose, onSave, saveLabel = 'Guardar' }: { onClose: () 
 
 // ─── Appointment Form ──────────────────────────────────────────────────────
 
-function AppointmentForm({ initial, patientNames, onSave, onClose, lockPeople = false }: {
-  initial?: Partial<Appointment>; patientNames: string[]; onSave: (a: Appointment) => void; onClose: () => void; lockPeople?: boolean
+function AppointmentForm({ initial, patientNames, doctorNames = [], onSave, onClose, lockPeople = false }: {
+  initial?: Partial<Appointment>; patientNames: string[]; doctorNames?: string[]; onSave: (a: Appointment) => void; onClose: () => void; lockPeople?: boolean
 }) {
   const [form, setForm] = useState({
     date: initial?.date ?? new Date().toISOString().slice(0, 10),
     time: initial?.time ?? '09:00', duration: initial?.duration ?? '50 min',
     patient: initial?.patient ?? '', treatment: initial?.treatment ?? '',
-    doctor: initial?.doctor ?? 'Dra. Elena Ruiz', status: initial?.status ?? 'Confirmada' as AppointmentStatus,
+    doctor: initial?.doctor ?? doctorNames[0] ?? '', status: initial?.status ?? 'Confirmada' as AppointmentStatus,
   })
   const set = (k: string, v: string) => setForm(f => ({ ...f, [k]: v }))
   const handleSave = () => {
-    if (!form.patient || !form.treatment) return
+    if (!form.patient || !form.treatment || !form.doctor) return
     const name = form.patient
     onSave({ id: initial?.id ?? ++nextId, ...form, email:initial?.email, phone:initial?.phone, status: form.status as AppointmentStatus, initials: getInitials(name), color: initial?.color ?? AVATAR_COLORS[nextId % AVATAR_COLORS.length] })
     onClose()
@@ -290,7 +290,7 @@ function AppointmentForm({ initial, patientNames, onSave, onClose, lockPeople = 
         <FormField label="Tratamiento"><input type="text" value={form.treatment} onChange={e => set('treatment', e.target.value)} placeholder="Ej. Fisioterapia general" /></FormField>
         <FormField label="Especialista">
           <select value={form.doctor} disabled={lockPeople} onChange={e => set('doctor', e.target.value)}>
-            {Array.from(new Set([form.doctor, 'Dra. Elena Ruiz', 'Dr. Daniel Ortega'])).map(d => <option key={d}>{d}</option>)}
+            {Array.from(new Set([form.doctor, ...doctorNames].filter(Boolean))).map(d => <option key={d}>{d}</option>)}
           </select>
         </FormField>
       </div>
@@ -301,13 +301,13 @@ function AppointmentForm({ initial, patientNames, onSave, onClose, lockPeople = 
 
 // ─── Patient Form ──────────────────────────────────────────────────────────
 
-function PatientForm({ initial, onSave, onClose }: {
-  initial?: Partial<Patient>; onSave: (p: Patient) => void; onClose: () => void
+function PatientForm({ initial, doctorNames = [], onSave, onClose }: {
+  initial?: Partial<Patient>; doctorNames?: string[]; onSave: (p: Patient) => void; onClose: () => void
 }) {
   const [form, setForm] = useState({
     name: initial?.name ?? '', age: String(initial?.age ?? ''), phone: celularInicial(initial?.phone),
     email: initial?.email ?? '', condition: initial?.condition ?? '',
-    doctor: initial?.doctor ?? 'Dra. Elena Ruiz', status: initial?.status ?? 'Activo' as ActiveStatus,
+    doctor: initial?.doctor ?? doctorNames[0] ?? '', status: initial?.status ?? 'Activo' as ActiveStatus,
   })
   const set = (k: string, v: string) => setForm(f => ({ ...f, [k]: v }))
   const handleSave = () => {
@@ -337,7 +337,7 @@ function PatientForm({ initial, onSave, onClose }: {
         <FormRow>
           <FormField label="Especialista asignado">
             <select value={form.doctor} onChange={e => set('doctor', e.target.value)}>
-              {['Dra. Elena Ruiz','Dr. Daniel Ortega'].map(d => <option key={d}>{d}</option>)}
+              {Array.from(new Set([form.doctor, ...doctorNames].filter(Boolean))).map(d => <option key={d}>{d}</option>)}
             </select>
           </FormField>
           <FormField label="Estado">
@@ -1158,7 +1158,7 @@ function InicioPag({ appointments, onNav, role }: { appointments: Appointment[];
 
 // ─── Agenda ────────────────────────────────────────────────────────────────
 
-function AgendaPag({ data, setData, patients, readOnly = false }: { data: Appointment[]; setData: React.Dispatch<React.SetStateAction<Appointment[]>>; patients: Patient[]; readOnly?: boolean }) {
+function AgendaPag({ data, setData, patients, doctorNames = [], readOnly = false }: { data: Appointment[]; setData: React.Dispatch<React.SetStateAction<Appointment[]>>; patients: Patient[]; doctorNames?: string[]; readOnly?: boolean }) {
   const [filter, setFilter] = useState('Todas')
   const [modal, setModal] = useState<null | 'add' | Appointment>(null)
   const [deleting, setDeleting] = useState<Appointment | null>(null)
@@ -1196,7 +1196,7 @@ function AgendaPag({ data, setData, patients, readOnly = false }: { data: Appoin
       </Card>
       {modal && (
         <Modal title={modal==='add' ? 'Nueva cita' : 'Editar cita'} onClose={() => setModal(null)}>
-          <AppointmentForm initial={modal==='add' ? undefined : modal} patientNames={patientNames} onSave={save} onClose={() => setModal(null)} lockPeople={readOnly} />
+          <AppointmentForm initial={modal==='add' ? undefined : modal} patientNames={patientNames} doctorNames={doctorNames} onSave={save} onClose={() => setModal(null)} lockPeople={readOnly} />
         </Modal>
       )}
       {deleting && <ConfirmDelete label={`cita de ${deleting.patient} a las ${deleting.time}`} onConfirm={() => setData(d => d.filter(x => x.id!==deleting!.id))} onClose={() => setDeleting(null)} />}
@@ -1206,7 +1206,7 @@ function AgendaPag({ data, setData, patients, readOnly = false }: { data: Appoin
 
 // ─── Pacientes ─────────────────────────────────────────────────────────────
 
-function PacientesPag({ data, setData, readOnly = false }: { data: Patient[]; setData: React.Dispatch<React.SetStateAction<Patient[]>>; readOnly?: boolean }) {
+function PacientesPag({ data, setData, doctorNames = [], readOnly = false }: { data: Patient[]; setData: React.Dispatch<React.SetStateAction<Patient[]>>; doctorNames?: string[]; readOnly?: boolean }) {
   const [search, setSearch] = useState('')
   const [modal, setModal] = useState<null | 'add' | Patient>(null)
   const [deleting, setDeleting] = useState<Patient | null>(null)
@@ -1241,7 +1241,7 @@ function PacientesPag({ data, setData, readOnly = false }: { data: Patient[]; se
       </Card>
       {modal && (
         <Modal title={modal==='add' ? 'Nuevo paciente' : 'Editar paciente'} onClose={() => setModal(null)}>
-          <PatientForm initial={modal==='add' ? undefined : modal} onSave={save} onClose={() => setModal(null)} />
+          <PatientForm initial={modal==='add' ? undefined : modal} doctorNames={doctorNames} onSave={save} onClose={() => setModal(null)} />
         </Modal>
       )}
       {deleting && <ConfirmDelete label={deleting.name} onConfirm={() => setData(d => d.filter(x => x.id!==deleting!.id))} onClose={() => setDeleting(null)} />}
@@ -1780,14 +1780,15 @@ export default function App() {
   if (!isLoggedIn) return <LoginPage role={entryRole as Role} onLogin={handleLogin} onBack={() => setEntryRole(null)} />
 
   const today = new Date().toISOString().slice(0, 10)
+  const doctorNames = users.filter(u => /fisioterapeuta|therapist/i.test(u.role) && u.status === 'Activo').map(u => u.name)
   const roleAppointments = userRole === 'therapist' ? appointments.filter(appointment => appointment.doctor === userName) : appointments
   const todayAppointments = roleAppointments.filter(appointment => !appointment.date || appointment.date === today)
 
   const pageContent: Record<Page, React.ReactNode> = {
     login: null,
     inicio: <InicioPag appointments={todayAppointments} onNav={setPage} role={userRole} />,
-    agenda: <AgendaPag data={roleAppointments} setData={setAppointments} patients={patients} readOnly={userRole === 'therapist'} />,
-    pacientes: <PacientesPag data={patients} setData={setPatients} readOnly={userRole === 'therapist'} />,
+    agenda: <AgendaPag data={roleAppointments} setData={setAppointments} patients={patients} doctorNames={doctorNames} readOnly={userRole === 'therapist'} />,
+    pacientes: <PacientesPag data={patients} setData={setPatients} doctorNames={doctorNames} readOnly={userRole === 'therapist'} />,
     historial: <ClinicalRecordsPage />,
     pagos: <PagosPag data={payments} setData={setPayments} patients={patients} />,
     reportes: <ReportesPag role={userRole} appointments={appointments} payments={payments} patients={patients} />,
