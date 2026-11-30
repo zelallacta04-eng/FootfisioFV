@@ -52,6 +52,14 @@ export class ClinicService {
       .filter(r => linkId(r.fields.Especialista) === Number(me.id))
       .map(r => ({ id: r.id, ...r.fields }))
   }
+  // El terapeuta solo edita sus citas y nunca puede cambiar el paciente ni el especialista.
+  async updateOwnAppointment(email: string, id: number, input: Partial<AppointmentInput>) {
+    if (!positiveId(id)) throw new Error('Identificador de cita inválido.')
+    const own = (await this.listAppointmentsForSpecialist(email)).some(r => Number(r.id) === id)
+    if (!own) return null
+    const { pacienteId: _p, especialistaId: _e, ...allowed } = input
+    return this.updateAppointment(id, allowed)
+  }
   async createAppointment(input: AppointmentInput) {
     if (!positiveId(input.pacienteId) || !positiveId(input.especialistaId)) throw new Error('Selecciona un paciente y un especialista válidos.')
     if (!(await this.patients.get(input.pacienteId))) throw new Error('El paciente seleccionado no existe.')
@@ -82,7 +90,7 @@ export class ClinicService {
     if (input.fechaHora !== undefined) { const d = new Date(input.fechaHora); if (Number.isNaN(d.getTime())) throw new Error('Fecha inválida.'); fields['Fecha y hora'] = d.toISOString() }
     if (input.duracionMinutos !== undefined) { if (!Number.isInteger(input.duracionMinutos) || input.duracionMinutos < 15 || input.duracionMinutos > 240) throw new Error('Duración inválida.'); fields.Duración = input.duracionMinutos * 60 }
     if (input.motivo !== undefined) { const v = clean(input.motivo); if (v.length < 3 || v.length > 300) throw new Error('Motivo inválido.'); fields.Motivo = v }
-    if (input.estado !== undefined) { if (!['Pendiente','Confirmada','Cancelada','Completada'].includes(input.estado)) throw new Error('Estado inválido.'); fields.Estado = input.estado }
+    if (input.estado !== undefined) { if (!['Pendiente','Confirmada','Cancelada','Completada','En espera','Programada'].includes(input.estado)) throw new Error('Estado inválido.'); fields.Estado = input.estado }
     if (!Object.keys(fields).length) throw new Error('No hay campos para actualizar.')
     await this.appointments.update(id, fields); return { id, ...fields }
   }
