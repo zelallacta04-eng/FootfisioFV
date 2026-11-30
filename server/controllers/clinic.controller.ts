@@ -14,6 +14,8 @@ export class ClinicController {
       if (method === 'OPTIONS') return response(204, {})
       if (resource === 'specialists' && method === 'GET') return response(200, { data: await this.service.listSpecialists() })
       if (resource === 'patients') {
+        // El fisioterapeuta solo puede consultar (lectura) la lista de pacientes.
+        if (user.role === 'therapist' && method === 'GET' && !id) return response(200, { data: await this.service.listPatients() })
         if (!['admin','receptionist'].includes(user.role)) return response(403, { error: 'Tu perfil no tiene permiso para gestionar pacientes desde este módulo.' })
         if (method === 'GET' && !id) return response(200, { data: await this.service.listPatients() })
         if (method === 'POST' && !id) return response(201, { data: await this.service.createPatient(await request.json()) })
@@ -21,7 +23,9 @@ export class ClinicController {
         if (method === 'DELETE' && id) return response(200, { data: await this.service.deletePatient(id) })
       }
       if (resource === 'appointments') {
-        if (!['admin','receptionist'].includes(user.role)) return response(403, { error: 'El acceso de fisioterapeutas a citas requiere vincular su cuenta con su ficha profesional.' })
+        // El fisioterapeuta solo consulta SUS citas: se vincula por el correo de su cuenta.
+        if (user.role === 'therapist' && method === 'GET' && !id) return response(200, { data: await this.service.listAppointmentsForSpecialist(user.email) })
+        if (!['admin','receptionist'].includes(user.role)) return response(403, { error: 'Los fisioterapeutas solo pueden consultar sus propias citas.' })
         if (method === 'GET' && !id) return response(200, { data: await this.service.listAppointments() })
         if (method === 'POST' && !id) return response(201, { data: await this.service.createAppointment(await request.json()) })
         if (method === 'PATCH' && id) return response(200, { data: await this.service.updateAppointment(id, await request.json()) })

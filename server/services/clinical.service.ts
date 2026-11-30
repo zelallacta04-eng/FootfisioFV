@@ -15,6 +15,11 @@ export class ClinicalService {
   private canSee(record: any, actor: ClinicalActor) {
     return actor.role === 'admin' || String(record.fields?.ProfesionalCorreo || '').toLowerCase() === actor.email.toLowerCase()
   }
+  private linkedId(r: any) { return Number((r.fields?.Historia as any)?.[0]?.id ?? r.fields?.Historia) }
+  async listPatients(_actor: ClinicalActor) {
+    const all = await this.patients.list()
+    return all.map(r => ({ id: r.id, ...r.fields }))
+  }
   async listRecords(actor: ClinicalActor) {
     const all = await this.records.list()
     return all.filter(r => this.canSee(r, actor)).map(r => ({ id: r.id, ...r.fields }))
@@ -26,19 +31,21 @@ export class ClinicalService {
     return { id: row.id, ...row.fields }
   }
   async createRecord(input: ClinicalRecordInput, actor: ClinicalActor) {
-    if (!idOk(input.pacienteId) || !(await this.patients.get(input.pacienteId))) throw new Error('Selecciona un paciente válido.')
+    if (!idOk(input.pacienteId)) throw new Error('Selecciona un paciente válido.')
+    try { if (!(await this.patients.get(input.pacienteId))) throw new Error('Selecciona un paciente válido.') }
+    catch (e) { if (e instanceof Error && /Selecciona/.test(e.message)) throw e; throw new Error(`[paso 1: validar paciente, v2] ${e instanceof Error ? e.message : e}`) }
     const motivo = clean(input.motivoConsulta, 500)
     if (motivo.length < 5) throw new Error('El motivo de consulta debe tener al menos 5 caracteres.')
     const status = input.estado || 'Activo'
     if (!allowedStatus.includes(status)) throw new Error('Estado de historia clínica inválido.')
-    return this.records.create({
+    try { return await this.records.create({
       Paciente: [{ id: input.pacienteId }], MotivoConsulta: motivo,
       Antecedentes: clean(input.antecedentes), Alergias: clean(input.alergias),
       Medicamentos: clean(input.medicamentos), Diagnostico: clean(input.diagnostico),
       Objetivos: clean(input.objetivos), PlanTratamiento: clean(input.planTratamiento),
       Estado: status, ProfesionalCorreo: actor.email.toLowerCase(), ProfesionalNombre: actor.name,
       FechaCreacion: new Date().toISOString()
-    })
+    }) } catch (e) { throw new Error(`[paso 2: crear historia, v2] ${e instanceof Error ? e.message : e}`) }
   }
   async updateRecord(id: number, input: Partial<ClinicalRecordInput>, actor: ClinicalActor) {
     await this.getRecord(id, actor)
@@ -58,10 +65,19 @@ export class ClinicalService {
     await this.records.update(id, fields)
     return { id, ...fields }
   }
+  async deleteRecord(id: number, actor: ClinicalActor) {
+    await this.getRecord(id, actor) // verifica que existe y que el usuario tiene permiso
+    const [evals, sessions] = [await this.evaluations.list(), await this.progress.list()]
+    for (const r of evals.filter(r => this.linkedId(r) === id)) await this.evaluations.delete(r.id)
+    for (const r of sessions.filter(r => this.linkedId(r) === id)) await this.progress.delete(r.id)
+    await this.records.delete(id)
+    return { id, deleted: true }
+  }
   async listEvaluations(actor: ClinicalActor, recordId?: number) {
+    if (recordId) { await this.getRecord(recordId, actor); return (await this.evaluations.list()).filter(r => this.linkedId(r) === recordId).map(r => ({ id: r.id, ...r.fields })) }
     const [all, records] = await Promise.all([this.evaluations.list(), this.records.list()])
     const visible = new Set(records.filter(r => this.canSee(r, actor)).map(r => r.id))
-    return all.filter(r => { const rid = Number((r.fields.Historia as any)?.[0]?.id ?? r.fields.Historia); return visible.has(rid) && (!recordId || rid === recordId) }).map(r => ({ id: r.id, ...r.fields }))
+    return all.filter(r => visible.has(this.linkedId(r))).map(r => ({ id: r.id, ...r.fields }))
   }
   async createEvaluation(input: EvaluationInput, actor: ClinicalActor) {
     await this.getRecord(input.historiaId, actor)
@@ -71,9 +87,10 @@ export class ClinicalService {
     return this.evaluations.create({ Historia: [{ id: input.historiaId }], Fecha: `${date}T00:00:00.000Z`, EVADolor: input.evaDolor, Movilidad: clean(input.movilidad), FuerzaMuscular: clean(input.fuerzaMuscular), PruebasFuncionales: clean(input.pruebasFuncionales), Observaciones: clean(input.observaciones), ProfesionalCorreo: actor.email.toLowerCase() })
   }
   async listProgress(actor: ClinicalActor, recordId?: number) {
+    if (recordId) { await this.getRecord(recordId, actor); return (await this.progress.list()).filter(r => this.linkedId(r) === recordId).map(r => ({ id: r.id, ...r.fields })) }
     const [all, records] = await Promise.all([this.progress.list(), this.records.list()])
     const visible = new Set(records.filter(r => this.canSee(r, actor)).map(r => r.id))
-    return all.filter(r => { const rid = Number((r.fields.Historia as any)?.[0]?.id ?? r.fields.Historia); return visible.has(rid) && (!recordId || rid === recordId) }).map(r => ({ id: r.id, ...r.fields }))
+    return all.filter(r => visible.has(this.linkedId(r))).map(r => ({ id: r.id, ...r.fields }))
   }
   async createProgress(input: ProgressInput, actor: ClinicalActor) {
     await this.getRecord(input.historiaId, actor)

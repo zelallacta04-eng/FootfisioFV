@@ -183,7 +183,61 @@ async function listar(m: Modulo): Promise<any[]> {
   return todas
 }
 
+// Pacientes y citas NO se pueden escribir por el proxy de NocoDB (el servidor lo bloquea):
+// deben pasar por la API clínica protegida /api/clinic, que valida los datos.
+async function clinicaRequest(path: string, init: RequestInit = {}) {
+  const response = await fetch(`/api/clinic/${path}`, {
+    credentials: 'same-origin',
+    ...init,
+    headers: { 'content-type': 'application/json', ...(init.headers || {}) },
+  })
+  const body = await response.json().catch(() => ({}))
+  if (!response.ok) throw new Error(body.error || `HTTP ${response.status}`)
+  return body.data
+}
+
+const idVinculado = (v: any): number | undefined => {
+  const n = Number(Array.isArray(v) ? v[0]?.id : v?.id ?? v)
+  return Number.isFinite(n) && n > 0 ? n : undefined
+}
+
+function aEntradaClinica(m: Modulo, f: Fields): Record<string, unknown> {
+  if (m === 'patients') {
+    return {
+      nombres: f.Nombres,
+      apellidos: f.Apellidos ?? '',
+      telefono: f['Teléfono'] ?? undefined,
+      correo: f.Correo ?? undefined,
+      fechaNacimiento: f['Fecha de nacimiento'] ?? undefined,
+      condicion: f['Condición'] ?? undefined,
+      estado: f.Estado,
+    }
+  }
+  const dur = Number(f['Duración'])
+  return {
+    pacienteId: idVinculado(f.Paciente),
+    especialistaId: idVinculado(f.Especialista),
+    fechaHora: f['Fecha y hora'],
+    duracionMinutos: Number.isFinite(dur) ? Math.round(dur / 60) : undefined,
+    motivo: f.Motivo,
+    estado: f.Estado,
+  }
+}
+
+const usaApiClinica = (m: Modulo) => m === 'patients' || m === 'appointments'
+const rutaClinica = (m: Modulo) => (m === 'patients' ? 'patients' : 'appointments')
+
 async function crear(m: Modulo, fields: Fields): Promise<number> {
+  if (usaApiClinica(m)) {
+    const creado = await clinicaRequest(rutaClinica(m), {
+      method: 'POST',
+      body: JSON.stringify(aEntradaClinica(m, fields)),
+    })
+    const id = creado?.id ?? creado?.Id
+    if (id == null) throw new Error(`No se obtuvo el Id al crear en ${TABLAS[m]}`)
+    return Number(id)
+  }
+
   const r = await request(urlTabla(m), {
     method: 'POST',
     body: JSON.stringify({ fields }),
@@ -198,13 +252,20 @@ async function crear(m: Modulo, fields: Fields): Promise<number> {
 }
 
 const actualizar = (m: Modulo, id: number, fields: Fields) =>
-  request(urlTabla(m), {
-    method: 'PATCH',
-    body: JSON.stringify({ id, fields }),
-  })
+  usaApiClinica(m)
+    ? clinicaRequest(`${rutaClinica(m)}/${id}`, {
+        method: 'PATCH',
+        body: JSON.stringify(aEntradaClinica(m, fields)),
+      })
+    : request(urlTabla(m), {
+        method: 'PATCH',
+        body: JSON.stringify({ id, fields }),
+      })
 
 const eliminar = (m: Modulo, id: number) =>
-  request(`${urlTabla(m)}?records=${id}`, { method: 'DELETE' })
+  usaApiClinica(m)
+    ? clinicaRequest(`${rutaClinica(m)}/${id}`, { method: 'DELETE' })
+    : request(`${urlTabla(m)}?records=${id}`, { method: 'DELETE' })
 
 // ─── MAPAS: aplicación -> columnas NocoDB ────────────────────────────────────
 
