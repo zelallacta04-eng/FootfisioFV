@@ -1158,7 +1158,7 @@ function InicioPag({ appointments, onNav, role }: { appointments: Appointment[];
 
 // ─── Agenda ────────────────────────────────────────────────────────────────
 
-function AgendaPag({ data, setData, patients }: { data: Appointment[]; setData: React.Dispatch<React.SetStateAction<Appointment[]>>; patients: Patient[] }) {
+function AgendaPag({ data, setData, patients, readOnly = false }: { data: Appointment[]; setData: React.Dispatch<React.SetStateAction<Appointment[]>>; patients: Patient[]; readOnly?: boolean }) {
   const [filter, setFilter] = useState('Todas')
   const [modal, setModal] = useState<null | 'add' | Appointment>(null)
   const [deleting, setDeleting] = useState<Appointment | null>(null)
@@ -1168,7 +1168,7 @@ function AgendaPag({ data, setData, patients }: { data: Appointment[]; setData: 
   return (
     <div>
       <PageHeader title="Agenda" sub="Gestiona todas tus citas del día"
-        action={<button className="btn-primary" style={{ display:'flex', alignItems:'center', gap:8 }} onClick={() => setModal('add')}><Ic.Plus /> Nueva cita</button>} />
+        action={readOnly ? undefined : <button className="btn-primary" style={{ display:'flex', alignItems:'center', gap:8 }} onClick={() => setModal('add')}><Ic.Plus /> Nueva cita</button>} />
       <Card>
         <div style={{ display:'flex', gap:8, marginBottom:20, flexWrap:'wrap' }}>
           {['Todas','Confirmada','En espera','Atendida','Cancelada'].map(s => (
@@ -1187,7 +1187,7 @@ function AgendaPag({ data, setData, patients }: { data: Appointment[]; setData: 
                 <td style={{ color:'#6b8c78' }}>{a.doctor}</td>
                 <td style={{ color:'#6b8c78' }}>{a.duration}</td>
                 <td><StatusBadge status={a.status} /></td>
-                <td><RowActions onEdit={() => setModal(a)} onDelete={() => setDeleting(a)} /></td>
+                <td>{!readOnly && <RowActions onEdit={() => setModal(a)} onDelete={() => setDeleting(a)} />}</td>
               </tr>
             ))}
           </tbody>
@@ -1206,7 +1206,7 @@ function AgendaPag({ data, setData, patients }: { data: Appointment[]; setData: 
 
 // ─── Pacientes ─────────────────────────────────────────────────────────────
 
-function PacientesPag({ data, setData }: { data: Patient[]; setData: React.Dispatch<React.SetStateAction<Patient[]>> }) {
+function PacientesPag({ data, setData, readOnly = false }: { data: Patient[]; setData: React.Dispatch<React.SetStateAction<Patient[]>>; readOnly?: boolean }) {
   const [search, setSearch] = useState('')
   const [modal, setModal] = useState<null | 'add' | Patient>(null)
   const [deleting, setDeleting] = useState<Patient | null>(null)
@@ -1215,7 +1215,7 @@ function PacientesPag({ data, setData }: { data: Patient[]; setData: React.Dispa
   return (
     <div>
       <PageHeader title="Pacientes" sub="Gestiona la ficha de cada paciente"
-        action={<button className="btn-primary" style={{ display:'flex', alignItems:'center', gap:8 }} onClick={() => setModal('add')}><Ic.Plus /> Nuevo paciente</button>} />
+        action={readOnly ? undefined : <button className="btn-primary" style={{ display:'flex', alignItems:'center', gap:8 }} onClick={() => setModal('add')}><Ic.Plus /> Nuevo paciente</button>} />
       <Card>
         <div style={{ position:'relative', maxWidth:340, marginBottom:20 }}>
           <div style={{ position:'absolute', left:12, top:'50%', transform:'translateY(-50%)', color:'#9ca3af' }}><Ic.Search /></div>
@@ -1232,7 +1232,7 @@ function PacientesPag({ data, setData }: { data: Patient[]; setData: React.Dispa
                 <td style={{ color:'#6b8c78' }}>{p.doctor}</td>
                 <td style={{ color:'#6b8c78' }}>{p.lastVisit}</td>
                 <td><StatusBadge status={p.status} /></td>
-                <td><RowActions onEdit={() => setModal(p)} onDelete={() => setDeleting(p)} /></td>
+                <td>{!readOnly && <RowActions onEdit={() => setModal(p)} onDelete={() => setDeleting(p)} />}</td>
               </tr>
             ))}
           </tbody>
@@ -1729,8 +1729,8 @@ export default function App() {
   }
   // El orden importa: usuarios y pacientes primero, porque el resto se vincula a ellos.
   useEffect(() => { if (datosCargados && !datosCargaError && NOCODB_CONFIGURADO && userRole === 'admin') guardar('users', users, setUsers) }, [datosCargados, datosCargaError, users, userRole])
-  useEffect(() => { if (datosCargados && !datosCargaError && NOCODB_CONFIGURADO) guardar('patients', patients, setPatients) }, [datosCargados, datosCargaError, patients])
-  useEffect(() => { if (datosCargados && !datosCargaError && NOCODB_CONFIGURADO) guardar('appointments', appointments, setAppointments) }, [datosCargados, datosCargaError, appointments])
+  useEffect(() => { if (datosCargados && !datosCargaError && NOCODB_CONFIGURADO && userRole !== 'therapist') guardar('patients', patients, setPatients) }, [datosCargados, datosCargaError, patients, userRole])
+  useEffect(() => { if (datosCargados && !datosCargaError && NOCODB_CONFIGURADO && userRole !== 'therapist') guardar('appointments', appointments, setAppointments) }, [datosCargados, datosCargaError, appointments, userRole])
   useEffect(() => { if (datosCargados && !datosCargaError && NOCODB_CONFIGURADO && (userRole === 'admin' || userRole === 'receptionist')) guardar('payments', payments, setPayments) }, [datosCargados, datosCargaError, payments, userRole])
   useEffect(() => { if (datosCargados && !datosCargaError && NOCODB_CONFIGURADO && (userRole === 'admin' || userRole === 'therapist')) guardar('history', history, setHistory) }, [datosCargados, datosCargaError, history, userRole])
   useEffect(() => { if (datosCargados && !datosCargaError && NOCODB_CONFIGURADO && (userRole === 'admin' || userRole === 'therapist')) guardar('sequences', sequences, setSequences) }, [datosCargados, datosCargaError, sequences, userRole])
@@ -1786,8 +1786,8 @@ export default function App() {
   const pageContent: Record<Page, React.ReactNode> = {
     login: null,
     inicio: <InicioPag appointments={todayAppointments} onNav={setPage} role={userRole} />,
-    agenda: <AgendaPag data={roleAppointments} setData={setAppointments} patients={patients} />,
-    pacientes: <PacientesPag data={patients} setData={setPatients} />,
+    agenda: <AgendaPag data={roleAppointments} setData={setAppointments} patients={patients} readOnly={userRole === 'therapist'} />,
+    pacientes: <PacientesPag data={patients} setData={setPatients} readOnly={userRole === 'therapist'} />,
     historial: <ClinicalRecordsPage />,
     pagos: <PagosPag data={payments} setData={setPayments} patients={patients} />,
     reportes: <ReportesPag role={userRole} appointments={appointments} payments={payments} patients={patients} />,
