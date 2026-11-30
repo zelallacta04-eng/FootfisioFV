@@ -16,6 +16,7 @@ export class ClinicalController {
         if (method === 'GET' && !recordId) return json(200, { data: await this.service.listRecords(actor) })
         if (method === 'GET' && recordId) return json(200, { data: await this.service.getRecord(recordId, actor) })
         if (method === 'POST' && !recordId) return json(201, { data: await this.service.createRecord(await request.json(), actor) })
+        if (method === 'DELETE' && recordId) return json(200, { data: await this.service.deleteRecord(recordId, actor) })
         if (method === 'PATCH' && recordId) return json(200, { data: await this.service.updateRecord(recordId, await request.json(), actor) })
       }
       if (resource === 'evaluations') {
