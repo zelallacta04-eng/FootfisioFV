@@ -219,7 +219,7 @@ function aEntradaClinica(m: Modulo, f: Fields): Record<string, unknown> {
     fechaHora: f['Fecha y hora'],
     duracionMinutos: Number.isFinite(dur) ? Math.round(dur / 60) : undefined,
     motivo: f.Motivo,
-    estado: f.Estado,
+    estado: f.Estado === 'Atendida' ? 'Completada' : f.Estado,
   }
 }
 
@@ -386,7 +386,7 @@ const deFila: Record<Modulo, (id: number, f: Fields) => Item> = {
       color: color(idVinculo(f.Paciente) ?? id),
       treatment: f.Motivo ?? '',
       doctor: etiquetaDoctor(esp),
-      status: f.Estado ?? 'Confirmada',
+      status: f.Estado === 'Completada' ? 'Atendida' : (f.Estado ?? 'Confirmada'),
     }
   },
 
@@ -578,7 +578,8 @@ export async function cargarTodo(
     remoto[m].clear()
     alias[m].clear()
 
-    if (!permitidos.includes(m) && !(m === 'users' && role !== 'admin')) {
+    const lecturaClinica = role === 'therapist' && (m === 'patients' || m === 'appointments')
+    if (!permitidos.includes(m) && !lecturaClinica && !(m === 'users' && role !== 'admin')) {
       continue
     }
 
@@ -592,7 +593,7 @@ export async function cargarTodo(
 
   const maxId = Math.max(
     0,
-    ...([...permitidos, ...(role !== 'admin' ? ['users' as Modulo] : [])])
+    ...([...permitidos, ...(role !== 'admin' ? ['users' as Modulo] : []), ...(role === 'therapist' ? ['patients' as Modulo, 'appointments' as Modulo] : [])])
       .flatMap(m => datos[m]!.map(i => i.id))
   )
 
