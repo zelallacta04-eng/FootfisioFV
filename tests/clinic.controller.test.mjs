@@ -23,10 +23,25 @@ test('admin puede listar pacientes', async () => {
   assert.equal(result.body.data[0].id, 1)
 })
 
-test('fisioterapeuta no puede usar CRUD general de pacientes', async () => {
+test('fisioterapeuta puede listar pacientes (solo lectura)', async () => {
   const controller = new ClinicController(service)
   const result = await read(await controller.handle(request('patients'), { email: 'fisio@test.pe', name: 'Fisio', role: 'therapist' }))
+  assert.equal(result.status, 200)
+})
+
+test('fisioterapeuta no puede crear pacientes', async () => {
+  const controller = new ClinicController(service)
+  const result = await read(await controller.handle(request('patients', 'POST', { nombres: 'Ana' }), { email: 'fisio@test.pe', name: 'Fisio', role: 'therapist' }))
   assert.equal(result.status, 403)
+})
+
+test('fisioterapeuta lista solo sus citas y no puede crear', async () => {
+  let emailUsado = ''
+  const controller = new ClinicController({ ...service, listAppointmentsForSpecialist: async (e) => { emailUsado = e; return [] } })
+  const user = { email: 'fisio@test.pe', name: 'Fisio', role: 'therapist' }
+  assert.equal((await read(await controller.handle(request('appointments'), user))).status, 200)
+  assert.equal(emailUsado, 'fisio@test.pe')
+  assert.equal((await read(await controller.handle(request('appointments', 'POST', {}), user))).status, 403)
 })
 
 test('recepcionista puede crear paciente', async () => {
