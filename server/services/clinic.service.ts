@@ -42,6 +42,14 @@ export class ClinicService {
     await this.patients.delete(id); return { id, deleted: true }
   }
   async listAppointments() { return (await this.appointments.list()).map(r => ({ id: r.id, ...r.fields })) }
+    async listAppointmentsForSpecialist(email: string) {
+    const mail = clean(email).toLowerCase()
+    const me = mail ? (await this.users.list()).find(r => String(r.fields.Correo || '').trim().toLowerCase() === mail) : undefined
+    if (!me) return []
+    return (await this.appointments.list())
+      .filter(r => Number((r.fields.Especialista as any)?.[0]?.id ?? r.fields.Especialista) === Number(me.id))
+      .map(r => ({ id: r.id, ...r.fields }))
+  }
   async createAppointment(input: AppointmentInput) {
     if (!positiveId(input.pacienteId) || !positiveId(input.especialistaId)) throw new Error('Selecciona un paciente y un especialista válidos.')
     if (!(await this.patients.get(input.pacienteId))) throw new Error('El paciente seleccionado no existe.')
