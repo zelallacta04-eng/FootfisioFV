@@ -34,16 +34,16 @@ const INIT_APPOINTMENTS: Appointment[] = [
   { id:6, time:'17:00', duration:'30 min', patient:'Pedro Alvarado', initials:'PA', color:'#e0f2fe', treatment:'Electroestimulación', doctor:'Dra. Elena Ruiz', status:'Confirmada' },
 ]
 const INIT_PATIENTS: Patient[] = [
-  { id:1, name:'María González', initials:'MG', color:'#d1fae5', age:35, phone:'+34 611 234 567', email:'m.gonzalez@email.com', condition:'Rehabilitación de rodilla', doctor:'Dra. Elena Ruiz', status:'Activo', lastVisit:'30/09/2026' },
-  { id:2, name:'Carlos Martínez', initials:'CM', color:'#dbeafe', age:42, phone:'+34 622 345 678', email:'c.martinez@email.com', condition:'Fisioterapia general', doctor:'Dr. Daniel Ortega', status:'Activo', lastVisit:'30/09/2026' },
-  { id:3, name:'Lucía Fernández', initials:'LF', color:'#ede9fe', age:28, phone:'+34 633 456 789', email:'l.fernandez@email.com', condition:'Fisioterapia deportiva', doctor:'Dra. Elena Ruiz', status:'Activo', lastVisit:'30/09/2026' },
-  { id:4, name:'Javier Rodríguez', initials:'JR', color:'#fef3c7', age:51, phone:'+34 644 567 890', email:'j.rodriguez@email.com', condition:'Recuperación de hombro', doctor:'Dra. Elena Ruiz', status:'Activo', lastVisit:'28/09/2026' },
-  { id:5, name:'Ana Pérez', initials:'AP', color:'#fce7f3', age:63, phone:'+34 655 678 901', email:'a.perez@email.com', condition:'Artritis de cadera', doctor:'Dr. Daniel Ortega', status:'Activo', lastVisit:'25/09/2026' },
-  { id:6, name:'Pedro Alvarado', initials:'PA', color:'#e0f2fe', age:39, phone:'+34 666 789 012', email:'p.alvarado@email.com', condition:'Electroestimulación lumbar', doctor:'Dra. Elena Ruiz', status:'Inactivo', lastVisit:'10/09/2026' },
+  { id:1, name:'María González', initials:'MG', color:'#d1fae5', age:35, phone:'+51 911 234 567', email:'m.gonzalez@email.com', condition:'Rehabilitación de rodilla', doctor:'Dra. Elena Ruiz', status:'Activo', lastVisit:'30/09/2026' },
+  { id:2, name:'Carlos Martínez', initials:'CM', color:'#dbeafe', age:42, phone:'+51 922 345 678', email:'c.martinez@email.com', condition:'Fisioterapia general', doctor:'Dr. Daniel Ortega', status:'Activo', lastVisit:'30/09/2026' },
+  { id:3, name:'Lucía Fernández', initials:'LF', color:'#ede9fe', age:28, phone:'+51 933 456 789', email:'l.fernandez@email.com', condition:'Fisioterapia deportiva', doctor:'Dra. Elena Ruiz', status:'Activo', lastVisit:'30/09/2026' },
+  { id:4, name:'Javier Rodríguez', initials:'JR', color:'#fef3c7', age:51, phone:'+51 944 567 890', email:'j.rodriguez@email.com', condition:'Recuperación de hombro', doctor:'Dra. Elena Ruiz', status:'Activo', lastVisit:'28/09/2026' },
+  { id:5, name:'Ana Pérez', initials:'AP', color:'#fce7f3', age:63, phone:'+51 955 678 901', email:'a.perez@email.com', condition:'Artritis de cadera', doctor:'Dr. Daniel Ortega', status:'Activo', lastVisit:'25/09/2026' },
+  { id:6, name:'Pedro Alvarado', initials:'PA', color:'#e0f2fe', age:39, phone:'+51 966 789 012', email:'p.alvarado@email.com', condition:'Electroestimulación lumbar', doctor:'Dra. Elena Ruiz', status:'Inactivo', lastVisit:'10/09/2026' },
 ]
 const INIT_PAYMENTS: Payment[] = [
   { id:1, patient:'María González', concept:'Sesión de fisioterapia × 4', amount:180, date:'30/09/2026', status:'Pagado', method:'Tarjeta' },
-  { id:2, patient:'Carlos Martínez', concept:'Evaluación inicial + 2 sesiones', amount:110, date:'30/09/2026', status:'Pendiente', method:'Transferencia' },
+  { id:2, patient:'Carlos Martínez', concept:'Evaluación inicial + 2 sesiones', amount:110, date:'30/09/2026', status:'Pendiente', method:'Banca móvil / Yape' },
   { id:3, patient:'Lucía Fernández', concept:'Bono 10 sesiones deportivas', amount:350, date:'29/09/2026', status:'Pagado', method:'Efectivo' },
   { id:4, patient:'Javier Rodríguez', concept:'Sesión de fisioterapia × 3', amount:135, date:'28/09/2026', status:'Vencido', method:'Efectivo' },
   { id:5, patient:'Ana Pérez', concept:'Tratamiento articular × 5', amount:225, date:'25/09/2026', status:'Pendiente', method:'Tarjeta' },
@@ -57,10 +57,10 @@ const INIT_HISTORY: HistoryEntry[] = [
   { id:5, patient:'Ana Pérez', date:'25/09/2026', diagnosis:'Coxartrosis bilateral', treatment:'Hidroterapia + ejercicios pasivos', doctor:'Dr. Daniel Ortega', session:10, notes:'Paciente colaboradora. Se trabaja la marcha y el equilibrio.' },
 ]
 const INIT_USERS: UserRecord[] = [
-  { id:1, name:'Elena Ruiz', initials:'ER', color:'#d1fae5', role:'Fisioterapeuta', email:'e.ruiz@footfisio.com', phone:'+34 611 100 200', status:'Activo' },
-  { id:2, name:'Daniel Ortega', initials:'DO', color:'#dbeafe', role:'Fisioterapeuta', email:'d.ortega@footfisio.com', phone:'+34 622 200 300', status:'Activo' },
-  { id:3, name:'Carmen López', initials:'CL', color:'#fce7f3', role:'Recepcionista', email:'c.lopez@footfisio.com', phone:'+34 633 300 400', status:'Activo' },
-  { id:4, name:'Administrador', initials:'AD', color:'#fef3c7', role:'Administrador', email:'admin@footfisio.com', phone:'+34 644 400 500', status:'Activo' },
+  { id:1, name:'Elena Ruiz', initials:'ER', color:'#d1fae5', role:'Fisioterapeuta', email:'e.ruiz@footfisio.com', phone:'+51 911 100 200', status:'Activo' },
+  { id:2, name:'Daniel Ortega', initials:'DO', color:'#dbeafe', role:'Fisioterapeuta', email:'d.ortega@footfisio.com', phone:'+51 922 200 300', status:'Activo' },
+  { id:3, name:'Carmen López', initials:'CL', color:'#fce7f3', role:'Recepcionista', email:'c.lopez@footfisio.com', phone:'+51 933 300 400', status:'Activo' },
+  { id:4, name:'Administrador', initials:'AD', color:'#fef3c7', role:'Administrador', email:'admin@footfisio.com', phone:'+51 944 400 500', status:'Activo' },
 ]
 const INIT_SEQUENCES: Sequence[] = [
   { id:1, name:'Protocolo rodilla post-cirugía', sessions:12, duration:'50 min', category:'Rehabilitación', exercises:8, status:'Activo' },
@@ -72,6 +72,27 @@ const INIT_SEQUENCES: Sequence[] = [
 
 const AVATAR_COLORS = ['#d1fae5','#dbeafe','#ede9fe','#fce7f3','#fef3c7','#e0f2fe','#fce4d6','#f0fdf4']
 function getInitials(name: string) { return name.split(' ').slice(0,2).map(w => w[0]).join('').toUpperCase() }
+// ── Celulares de Perú: prefijo +51 fijo y exactamente 9 dígitos ──
+const soloCelular = (v?: string) => {
+  let d = (v || '').replace(/\D/g, '')
+  if (d.length > 9 && d.startsWith('51')) d = d.slice(2) // al pegar un número con +51
+  return d.slice(0, 9)
+}
+const celularInicial = (v?: string) => { const d = (v || '').replace(/\D/g, ''); return d.length > 9 ? d.slice(-9) : d }
+const formatoCelular = (d: string) => d.length === 9 ? `+51 ${d.slice(0,3)} ${d.slice(3,6)} ${d.slice(6)}` : ''
+function PhoneInput({ value, onChange, required, disabled }: { value: string; onChange: (v: string) => void; required?: boolean; disabled?: boolean }) {
+  const incompleto = value.length > 0 && value.length < 9
+  return (
+    <div>
+      <div style={{ position:'relative', opacity: disabled ? 0.6 : 1 }}>
+        <span style={{ position:'absolute', left:14, top:'50%', transform:'translateY(-50%)', fontSize:14, fontWeight:600, color:'#456657', pointerEvents:'none' }}>+51</span>
+        <input type="text" inputMode="numeric" autoComplete="tel-national" pattern="[0-9]{9}" title="Ingresa los 9 dígitos del celular" value={value} disabled={disabled} required={required}
+          onChange={e => onChange(soloCelular(e.target.value))} placeholder="999 999 999" style={{ paddingLeft:52 }} />
+      </div>
+      {incompleto && <span style={{ display:'block', marginTop:5, color:'#b91c1c', fontSize:12 }}>Ingresa los 9 dígitos del celular ({value.length}/9)</span>}
+    </div>
+  )
+}
 let nextId = 100
 
 // ─── Icons ─────────────────────────────────────────────────────────────────
@@ -284,19 +305,20 @@ function PatientForm({ initial, onSave, onClose }: {
   initial?: Partial<Patient>; onSave: (p: Patient) => void; onClose: () => void
 }) {
   const [form, setForm] = useState({
-    name: initial?.name ?? '', age: String(initial?.age ?? ''), phone: initial?.phone ?? '',
+    name: initial?.name ?? '', age: String(initial?.age ?? ''), phone: celularInicial(initial?.phone),
     email: initial?.email ?? '', condition: initial?.condition ?? '',
     doctor: initial?.doctor ?? 'Dra. Elena Ruiz', status: initial?.status ?? 'Activo' as ActiveStatus,
   })
   const set = (k: string, v: string) => setForm(f => ({ ...f, [k]: v }))
   const handleSave = () => {
     if (!form.name || !form.condition) return
+    if (form.phone && form.phone.length !== 9) return
     onSave({
       id: initial?.id ?? ++nextId, name: form.name, initials: getInitials(form.name),
       color: initial?.color ?? AVATAR_COLORS[nextId % AVATAR_COLORS.length],
-      age: parseInt(form.age) || 0, phone: form.phone, email: form.email,
+      age: parseInt(form.age) || 0, phone: formatoCelular(form.phone), email: form.email,
       condition: form.condition, doctor: form.doctor, status: form.status as ActiveStatus,
-      lastVisit: initial?.lastVisit ?? new Date().toLocaleDateString('es-ES'),
+      lastVisit: initial?.lastVisit ?? new Date().toLocaleDateString('es-PE'),
     })
     onClose()
   }
@@ -308,7 +330,7 @@ function PatientForm({ initial, onSave, onClose }: {
           <FormField label="Edad"><input type="number" value={form.age} onChange={e => set('age', e.target.value)} placeholder="Años" min="0" max="120" /></FormField>
         </FormRow>
         <FormRow>
-          <FormField label="Teléfono"><input type="text" value={form.phone} onChange={e => set('phone', e.target.value)} placeholder="+51 999 999 999" /></FormField>
+          <FormField label="Teléfono"><PhoneInput value={form.phone} onChange={v => set('phone', v)} /></FormField>
           <FormField label="Correo electrónico"><input type="email" value={form.email} onChange={e => set('email', e.target.value)} placeholder="correo@email.com" /></FormField>
         </FormRow>
         <FormField label="Condición / Motivo de consulta"><input type="text" value={form.condition} onChange={e => set('condition', e.target.value)} placeholder="Ej. Lumbalgia mecánica" /></FormField>
@@ -336,7 +358,7 @@ function HistoryForm({ initial, patientNames, onSave, onClose }: {
   initial?: Partial<HistoryEntry>; patientNames: string[]; onSave: (h: HistoryEntry) => void; onClose: () => void
 }) {
   const [form, setForm] = useState({
-    patient: initial?.patient ?? '', date: initial?.date ?? new Date().toLocaleDateString('es-ES'),
+    patient: initial?.patient ?? '', date: initial?.date ?? new Date().toLocaleDateString('es-PE'),
     diagnosis: initial?.diagnosis ?? '', treatment: initial?.treatment ?? '',
     doctor: initial?.doctor ?? 'Dra. Elena Ruiz', session: String(initial?.session ?? '1'),
     notes: initial?.notes ?? '',
@@ -385,7 +407,7 @@ function PaymentForm({ initial, patientNames, onSave, onClose }: {
 }) {
   const [form, setForm] = useState({
     patient: initial?.patient ?? '', concept: initial?.concept ?? '',
-    amount: String(initial?.amount ?? ''), date: initial?.date ?? new Date().toLocaleDateString('es-ES'),
+    amount: String(initial?.amount ?? ''), date: initial?.date ?? new Date().toLocaleDateString('es-PE'),
     status: initial?.status ?? 'Pendiente' as PaymentStatus, method: initial?.method ?? 'Tarjeta',
   })
   const set = (k: string, v: string) => setForm(f => ({ ...f, [k]: v }))
@@ -405,13 +427,13 @@ function PaymentForm({ initial, patientNames, onSave, onClose }: {
         </FormField>
         <FormField label="Concepto"><input type="text" value={form.concept} onChange={e => set('concept', e.target.value)} placeholder="Ej. Sesión de fisioterapia × 4" /></FormField>
         <FormRow>
-          <FormField label="Importe (€)"><input type="number" value={form.amount} onChange={e => set('amount', e.target.value)} placeholder="0.00" min="0" step="0.01" /></FormField>
+          <FormField label="Importe (S/)"><input type="number" value={form.amount} onChange={e => set('amount', e.target.value)} placeholder="0.00" min="0" step="0.01" /></FormField>
           <FormField label="Fecha"><input type="text" value={form.date} onChange={e => set('date', e.target.value)} placeholder="DD/MM/AAAA" /></FormField>
         </FormRow>
         <FormRow>
           <FormField label="Método de pago">
             <select value={form.method} onChange={e => set('method', e.target.value)}>
-              {['Tarjeta','Efectivo','Transferencia','Bizum'].map(m => <option key={m}>{m}</option>)}
+              {['Tarjeta','Efectivo','Banca móvil / Yape'].map(m => <option key={m}>{m}</option>)}
             </select>
           </FormField>
           <FormField label="Estado">
@@ -433,7 +455,7 @@ function UserForm({ initial, onSave, onClose }: {
 }) {
   const [form, setForm] = useState({
     name: initial?.name ?? '', role: initial?.role ?? 'Recepcionista',
-    email: initial?.email ?? '', phone: initial?.phone ?? '', status: initial?.status ?? 'Activo' as ActiveStatus,
+    email: initial?.email ?? '', phone: celularInicial(initial?.phone), status: initial?.status ?? 'Activo' as ActiveStatus,
     password: '',
   })
   const [loading, setLoading] = useState(false)
@@ -441,6 +463,7 @@ function UserForm({ initial, onSave, onClose }: {
   const set = (k: string, v: string) => setForm(f => ({ ...f, [k]: v }))
   const handleSave = async () => {
     if (!form.name.trim() || !form.email.trim()) { setError('Completa el nombre y el correo electrónico.'); return }
+    if (form.phone && form.phone.length !== 9) { setError('El celular debe tener 9 dígitos.'); return }
     if (!initial?.id && form.password.length < 12) { setError('La contraseña debe tener al menos 12 caracteres.'); return }
     setLoading(true); setError('')
     try {
@@ -453,7 +476,7 @@ function UserForm({ initial, onSave, onClose }: {
         const body = await response.json().catch(() => ({}))
         if (!response.ok) throw new Error(body.error || 'No se pudo crear la cuenta de acceso.')
       }
-      onSave({ id: initial?.id ?? ++nextId, name: form.name.trim(), role: form.role, email: form.email.trim(), phone: form.phone, status: form.status as ActiveStatus, initials: getInitials(form.name), color: initial?.color ?? AVATAR_COLORS[nextId % AVATAR_COLORS.length] })
+      onSave({ id: initial?.id ?? ++nextId, name: form.name.trim(), role: form.role, email: form.email.trim(), phone: formatoCelular(form.phone), status: form.status as ActiveStatus, initials: getInitials(form.name), color: initial?.color ?? AVATAR_COLORS[nextId % AVATAR_COLORS.length] })
       onClose()
     } catch (e) { setError(e instanceof Error ? e.message : 'No se pudo guardar el usuario.') }
     finally { setLoading(false) }
@@ -469,7 +492,7 @@ function UserForm({ initial, onSave, onClose }: {
         </FormField>
         <FormRow>
           <FormField label="Correo electrónico"><input type="email" value={form.email} onChange={e => set('email', e.target.value)} placeholder="correo@footfisio.com" /></FormField>
-          <FormField label="Teléfono"><input type="text" value={form.phone} onChange={e => set('phone', e.target.value)} placeholder="+51 999 999 999" /></FormField>
+          <FormField label="Teléfono"><PhoneInput value={form.phone} onChange={v => set('phone', v)} /></FormField>
         </FormRow>
         {!initial?.id && <FormField label="Contraseña inicial (mínimo 12 caracteres)"><input type="password" value={form.password} onChange={e => set('password', e.target.value)} autoComplete="new-password" minLength={12} placeholder="Crea una contraseña segura" /></FormField>}
         <FormField label="Estado">
@@ -892,7 +915,7 @@ function LandingPage({ onBook, onStaff }: { onBook: () => void; onStaff: () => v
     <section id="nosotros" className="about-section"><div className="about-image"><img src="https://images.unsplash.com/photo-1581056771107-24ca5f033842?w=1000&auto=format&fit=crop" alt="Espacio de atención terapéutica"/></div><div><span className="eyebrow">SOBRE FOOTFISIO</span><h2>Tu proceso, acompañado con <em>cercanía y profesionalismo.</em></h2><p>Creemos que cada persona necesita una atención diferente. Por eso, el proceso comienza escuchándote y conociendo tus objetivos, para luego plantear un plan terapéutico acorde con tu evaluación.</p><ul><li>Valoración individual antes de iniciar el tratamiento.</li><li>Objetivos y recomendaciones explicados con claridad.</li><li>Revisión de la evolución durante las sesiones.</li></ul><button className="btn-primary" onClick={onBook}>Agenda una valoración</button></div></section>
     <section id="equipo" className="public-section team-section"><div className="section-heading"><span className="eyebrow">NUESTRO EQUIPO</span><h2>Profesionales que te <em>acompañan</em></h2><p>Conoce al equipo de atención de FootFisio. Los perfiles y horarios definitivos se administran desde el sistema interno.</p></div><div className="team-grid">{publicSpecialists.length ? publicSpecialists.map((person,index)=><article key={person.name}><div className={index%2?'team-avatar blue':'team-avatar'}>{getInitials(person.name)}</div><h3>{person.name}</h3><span>Fisioterapeuta</span><p>{person.specialty || 'Atención fisioterapéutica personalizada.'}</p></article>) : <p>El equipo profesional se mostrará aquí cuando se configuren los especialistas activos de la clínica.</p>}</div></section>
     <section className="cta-public"><div><span className="eyebrow">EMPIEZA HOY</span><h2>Da el primer paso hacia tu recuperación.</h2><p>Solicita una valoración y nuestro equipo se pondrá en contacto contigo para coordinar tu atención.</p></div><button onClick={onBook}>Solicitar una cita <Ic.Arrow/></button></section>
-    <footer id="contacto" className="public-footer"><div className="footer-brand"><a className="brand" href="#inicio"><PulseLogo/><span>foot<span>fisio</span><small>CLÍNICA DE FISIOTERAPIA</small></span></a><p>Atención fisioterapéutica y rehabilitación centrada en cada persona.</p></div><div><h4>Explora</h4><a href="#servicios">Servicios</a><a href="#nosotros">Nosotros</a><a href="#equipo">Especialistas</a></div><div><h4>Contacto</h4><span>Teléfono: configurar número de la clínica</span><span>Correo: configurar correo de contacto</span><span>Dirección: configurar dirección de la clínica</span></div><div><h4>Atención</h4><span>Los horarios se confirman al solicitar la cita.</span><button className="footer-link" onClick={onBook}>Reservar una cita</button><button className="footer-link" onClick={onStaff}>Acceso del personal</button></div><div className="copyright">© {new Date().getFullYear()} FootFisio. Información de demostración: completa los datos reales de contacto antes de publicar.</div></footer>
+    <footer id="contacto" className="public-footer"><div className="footer-brand"><a className="brand" href="#inicio"><PulseLogo/><span>foot<span>fisio</span><small>CLÍNICA DE FISIOTERAPIA</small></span></a><p>Atención fisioterapéutica y rehabilitación centrada en cada persona.</p></div><div><h4>Explora</h4><a href="#servicios">Servicios</a><a href="#nosotros">Nosotros</a><a href="#equipo">Especialistas</a></div><div><h4>Contacto</h4><span>Teléfono: +51 903 441 913</span><span>Correo: configurar correo de contacto</span><span>Dirección: Ca. Schell 381, Miraflores 15046</span></div><div><h4>Atención</h4><span>Los horarios se confirman al solicitar la cita.</span><button className="footer-link" onClick={onBook}>Reservar una cita</button><button className="footer-link" onClick={onStaff}>Acceso del personal</button></div><div className="copyright">© {new Date().getFullYear()} FootFisio. Información de demostración: completa los datos reales de contacto antes de publicar.</div></footer>
   </div>
 }
 
@@ -926,13 +949,14 @@ function PublicBooking({ onBack, onBook }: { onBack: () => void; onBook: (appoin
   const submit = async (event: React.FormEvent) => {
     event.preventDefault()
     setError('')
+    if (form.phone.length !== 9) { setError('Ingresa tu celular de 9 dígitos.'); return }
     setSubmitting(true)
     const id = ++nextId
     const website = (event.currentTarget.elements.namedItem('website') as HTMLInputElement | null)?.value || ''
     try {
       const result = await onBook({
         id, date:form.date, time:form.time, duration:'50 min', patient:form.patient,
-        email:form.email, phone:form.phone, initials:getInitials(form.patient),
+        email:form.email, phone:formatoCelular(form.phone), initials:getInitials(form.patient),
         color:AVATAR_COLORS[id % AVATAR_COLORS.length], treatment:form.treatment,
         doctor:form.doctor, status:'En espera', privacyAccepted, website,
       })
@@ -992,7 +1016,7 @@ function PublicBooking({ onBack, onBook }: { onBack: () => void; onBook: (appoin
                     <span style={{ display:'block', marginTop:6, color:'#6b8c78', fontSize:12 }}>Si lo escribes, te enviaremos un correo con los datos de tu solicitud.</span>
                   </FormField>
                   <FormField label="Teléfono">
-                    <input type="text" value={form.phone} onChange={e => set('phone', e.target.value)} placeholder="+51 999 999 999" required />
+                    <PhoneInput value={form.phone} onChange={v => set('phone', v)} required />
                   </FormField>
                 </FormRow>
                 <FormRow>
@@ -1032,7 +1056,7 @@ function PublicBooking({ onBack, onBook }: { onBack: () => void; onBook: (appoin
             <div style={{ background:'white', border:'1px solid #e2ebe5', borderRadius:18, padding:40, textAlign:'center', boxShadow:'0 18px 50px rgba(22,45,32,0.08)' }}>
               <div style={{ width:64, height:64, borderRadius:'50%', background:'#d1fae5', color:'#047857', display:'flex', alignItems:'center', justifyContent:'center', margin:'0 auto 20px' }}><Ic.Check /></div>
               <h2 style={{ fontSize:26, color:'#162d20', margin:'0 0 10px' }}>Solicitud enviada</h2>
-              <p style={{ color:'#6b8c78', lineHeight:1.7, margin:'0 0 24px' }}>Gracias, {form.patient}. Hemos reservado provisionalmente el {new Date(`${form.date}T12:00:00`).toLocaleDateString('es-ES')} a las {form.time}. Te contactaremos para confirmarla.{emailSent && form.email ? ` Te enviamos un correo a ${form.email} con los datos de tu solicitud.` : ''}</p>
+              <p style={{ color:'#6b8c78', lineHeight:1.7, margin:'0 0 24px' }}>Gracias, {form.patient}. Hemos reservado provisionalmente el {new Date(`${form.date}T12:00:00`).toLocaleDateString('es-PE')} a las {form.time}. Te contactaremos para confirmarla.{emailSent && form.email ? ` Te enviamos un correo a ${form.email} con los datos de tu solicitud.` : ''}</p>
               <button className="btn-primary" onClick={onBack}>Volver al inicio</button>
             </div>
           )}
@@ -1045,7 +1069,7 @@ function PublicBooking({ onBack, onBook }: { onBack: () => void; onBook: (appoin
 // ─── Inicio ────────────────────────────────────────────────────────────────
 
 function InicioPag({ appointments, onNav, role }: { appointments: Appointment[]; onNav: (p: Page) => void; role: Role }) {
-  const today = new Date().toLocaleDateString('es-ES', { day:'numeric', month:'long', year:'numeric' })
+  const today = new Date().toLocaleDateString('es-PE', { day:'numeric', month:'long', year:'numeric' })
   const pending = appointments.filter(a => a.status === 'En espera').length
   const confirmed = appointments.filter(a => a.status === 'Confirmada' || a.status === 'En espera').length
   return (
@@ -1156,7 +1180,7 @@ function AgendaPag({ data, setData, patients }: { data: Appointment[]; setData: 
           <tbody>
             {filtered.map(a => (
               <tr key={a.id}>
-                <td style={{ color:'#6b8c78', whiteSpace:'nowrap' }}>{a.date ? new Date(`${a.date}T12:00:00`).toLocaleDateString('es-ES', { day:'2-digit', month:'2-digit' }) : 'Hoy'}</td>
+                <td style={{ color:'#6b8c78', whiteSpace:'nowrap' }}>{a.date ? new Date(`${a.date}T12:00:00`).toLocaleDateString('es-PE', { day:'2-digit', month:'2-digit' }) : 'Hoy'}</td>
                 <td><span style={{ fontFamily:'Instrument Sans', fontWeight:700, fontSize:15 }}>{a.time}</span></td>
                 <td><div style={{ display:'flex', alignItems:'center', gap:10 }}><Avatar initials={a.initials} color={a.color} size={32} /><div><div style={{ fontWeight:500 }}>{a.patient}</div>{(a.phone || a.email) && <div style={{ fontSize:11, color:'#9ca3af', marginTop:2 }}>{a.phone || a.email}</div>}</div></div></td>
                 <td style={{ color:'#6b8c78' }}>{a.treatment}</td>
@@ -1292,10 +1316,10 @@ function PagosPag({ data, setData, patients }: { data: Payment[]; setData: React
       <PageHeader title="Pagos" sub="Gestiona los pagos y saldos de la clínica"
         action={<button className="btn-primary" style={{ display:'flex', alignItems:'center', gap:8 }} onClick={() => setModal('add')}><Ic.Plus /> Registrar pago</button>} />
       <div className="stat-grid" style={{ display:'grid', gridTemplateColumns:'repeat(4, 1fr)', gap:16, marginBottom:24 }}>
-        <StatCard icon={<Ic.Card />} label="Total facturado" value={`${total}€`} sub="Este mes" iconBg="#e8f5ee" />
-        <StatCard icon={<Ic.Check />} label="Cobrado" value={`${paid}€`} sub="Pagos recibidos" iconBg="#d1fae5" />
-        <StatCard icon={<Ic.Activity />} label="Pendiente" value={`${pending}€`} sub="Por cobrar" iconBg="#fef3c7" />
-        <StatCard icon={<Ic.X />} label="Vencido" value={`${overdue}€`} sub="Sin cobrar" iconBg="#fee2e2" />
+        <StatCard icon={<Ic.Card />} label="Total facturado" value={`S/ ${total}`} sub="Este mes" iconBg="#e8f5ee" />
+        <StatCard icon={<Ic.Check />} label="Cobrado" value={`S/ ${paid}`} sub="Pagos recibidos" iconBg="#d1fae5" />
+        <StatCard icon={<Ic.Activity />} label="Pendiente" value={`S/ ${pending}`} sub="Por cobrar" iconBg="#fef3c7" />
+        <StatCard icon={<Ic.X />} label="Vencido" value={`S/ ${overdue}`} sub="Sin cobrar" iconBg="#fee2e2" />
       </div>
       <Card>
         <div className="table-wrap"><table>
@@ -1305,7 +1329,7 @@ function PagosPag({ data, setData, patients }: { data: Payment[]; setData: React
               <tr key={p.id}>
                 <td style={{ fontWeight:600 }}>{p.patient}</td>
                 <td style={{ color:'#6b8c78' }}>{p.concept}</td>
-                <td style={{ fontFamily:'Instrument Sans', fontWeight:700, fontSize:15 }}>{p.amount}€</td>
+                <td style={{ fontFamily:'Instrument Sans', fontWeight:700, fontSize:15 }}>S/ {p.amount}</td>
                 <td style={{ color:'#6b8c78' }}>{p.date}</td>
                 <td style={{ color:'#6b8c78' }}>{p.method}</td>
                 <td><StatusBadge status={p.status} /></td>
@@ -1320,7 +1344,7 @@ function PagosPag({ data, setData, patients }: { data: Payment[]; setData: React
           <PaymentForm initial={modal==='add' ? undefined : modal} patientNames={patientNames} onSave={save} onClose={() => setModal(null)} />
         </Modal>
       )}
-      {deleting && <ConfirmDelete label={`pago de ${deleting.patient} (${deleting.amount}€)`} onConfirm={() => setData(d => d.filter(x => x.id!==deleting!.id))} onClose={() => setDeleting(null)} />}
+      {deleting && <ConfirmDelete label={`pago de ${deleting.patient} (S/ ${deleting.amount})`} onConfirm={() => setData(d => d.filter(x => x.id!==deleting!.id))} onClose={() => setDeleting(null)} />}
     </div>
   )
 }
@@ -1370,7 +1394,7 @@ function ReportesPag({ role, appointments, payments, patients }: { role: Role; a
       <div className="stat-grid" style={{ display:'grid', gridTemplateColumns:'repeat(4, 1fr)', gap:16, marginBottom:20 }}>
         <StatCard icon={<Ic.Calendar />} label="Total citas (mes)" value={String(filteredAppts.length)} sub="Filtradas por especialista" iconBg="#e8f5ee" />
         <StatCard icon={<Ic.Users />} label="Pacientes activos" value={String(patients.filter(p=>p.status==='Activo').length)} sub="En seguimiento" iconBg="#e0f2fe" />
-        <StatCard icon={<Ic.Card />} label="Ingresos totales" value={`${payments.reduce((s,p)=>s+p.amount,0)}€`} sub="Este mes" iconBg="#ede9fe" />
+        <StatCard icon={<Ic.Card />} label="Ingresos totales" value={`S/ ${payments.reduce((s,p)=>s+p.amount,0)}`} sub="Este mes" iconBg="#ede9fe" />
         <StatCard icon={<Ic.Check />} label="Tasa de atención" value={`${Math.round((appointments.filter(a=>a.status==='Atendida').length/Math.max(appointments.length,1))*100)}%`} sub="Citas completadas" iconBg="#d1fae5" />
       </div>
 
@@ -1390,11 +1414,11 @@ function ReportesPag({ role, appointments, payments, patients }: { role: Role; a
           </div>
         </Card>
         <Card>
-          <h4 style={{ fontFamily:'Instrument Sans', fontSize:16, fontWeight:700, color:'#162d20', margin:'0 0 20px' }}>Ingresos por mes (€)</h4>
+          <h4 style={{ fontFamily:'Instrument Sans', fontSize:16, fontWeight:700, color:'#162d20', margin:'0 0 20px' }}>Ingresos por mes (S/)</h4>
           <div style={{ display:'flex', alignItems:'flex-end', gap:16, height:140 }}>
             {bars.map(b => (
               <div key={b.month} style={{ flex:1, display:'flex', flexDirection:'column', alignItems:'center', gap:8 }}>
-                <span style={{ fontSize:12, fontWeight:700, color:'#6b5bdb' }}>{b.ingresos}€</span>
+                <span style={{ fontSize:12, fontWeight:700, color:'#6b5bdb' }}>S/ {b.ingresos}</span>
                 <div style={{ width:'100%', background:'#ede9fe', borderRadius:6, height:`${(b.ingresos/maxI)*110}px`, overflow:'hidden' }}>
                   <div style={{ width:'100%', height:'100%', background:'linear-gradient(180deg, #a78bfa, #6b5bdb)', borderRadius:6 }}/>
                 </div>
@@ -1533,6 +1557,7 @@ function SecuenciasPag({ data, setData }: { data: Sequence[]; setData: React.Dis
 function ConfiguracionPag({ role }: { role: Role }) {
   const [saved, setSaved] = useState(false)
   const save = () => { setSaved(true); setTimeout(() => setSaved(false), 2500) }
+  const [cfgPhone, setCfgPhone] = useState('903441913')
   return (
     <div>
       <PageHeader title="Configuración" sub="Ajustes generales del sistema" />
@@ -1545,10 +1570,12 @@ function ConfiguracionPag({ role }: { role: Role }) {
         <Card>
           <h4 style={{ fontFamily:'Instrument Sans', fontSize:16, fontWeight:700, color:'#162d20', margin:'0 0 20px' }}>Datos de la clínica</h4>
           <div style={{ display:'flex', flexDirection:'column', gap:16 }}>
-            {[{ l:'Nombre de la clínica', v:'FootFisio Gestión Clínica' },{ l:'Correo de contacto', v:'contacto@footfisio.com' },{ l:'Teléfono', v:'+34 910 000 001' },{ l:'Dirección', v:'Calle de la Salud, 12 – Madrid' }].map(f => (
+            {[{ l:'Nombre de la clínica', v:'FootFisio Gestión Clínica' },{ l:'Correo de contacto', v:'contacto@footfisio.com' },{ l:'Teléfono', v:'' },{ l:'Dirección', v:'Ca. Schell 381, Miraflores 15046' }].map(f => (
               <div key={f.l}>
                 <label style={{ display:'block', fontSize:13, fontWeight:600, color:'#2d3748', marginBottom:6 }}>{f.l}</label>
-                <input type="text" defaultValue={f.v} disabled={role!=='admin'} style={{ opacity:role!=='admin'?0.6:1 }} />
+                {f.l === 'Teléfono'
+                  ? <PhoneInput value={cfgPhone} onChange={setCfgPhone} disabled={role!=='admin'} />
+                  : <input type="text" defaultValue={f.v} disabled={role!=='admin'} style={{ opacity:role!=='admin'?0.6:1 }} />}
               </div>
             ))}
             {role==='admin' ? (
@@ -1563,14 +1590,6 @@ function ConfiguracionPag({ role }: { role: Role }) {
         <Card>
           <h4 style={{ fontFamily:'Instrument Sans', fontSize:16, fontWeight:700, color:'#162d20', margin:'0 0 20px' }}>Preferencias del sistema</h4>
           <div style={{ display:'flex', flexDirection:'column', gap:16 }}>
-            <div>
-              <label style={{ display:'block', fontSize:13, fontWeight:600, color:'#2d3748', marginBottom:6 }}>Idioma del sistema</label>
-              <select defaultValue="Español"><option>Español</option><option>English</option><option>Português</option></select>
-            </div>
-            <div>
-              <label style={{ display:'block', fontSize:13, fontWeight:600, color:'#2d3748', marginBottom:6 }}>Zona horaria</label>
-              <select defaultValue="Europe/Madrid"><option>Europe/Madrid</option><option>Europe/London</option><option>America/New_York</option></select>
-            </div>
             <div>
               <label style={{ display:'block', fontSize:13, fontWeight:600, color:'#2d3748', marginBottom:6 }}>Duración por defecto de cita (min)</label>
               <input type="number" defaultValue="50" />
