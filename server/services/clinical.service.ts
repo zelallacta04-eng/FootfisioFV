@@ -15,6 +15,7 @@ export class ClinicalService {
   private canSee(record: any, actor: ClinicalActor) {
     return actor.role === 'admin' || String(record.fields?.ProfesionalCorreo || '').toLowerCase() === actor.email.toLowerCase()
   }
+  private linkedId(r: any) { return Number((r.fields?.Historia as any)?.[0]?.id ?? r.fields?.Historia) }
   async listPatients(_actor: ClinicalActor) {
     const all = await this.patients.list()
     return all.map(r => ({ id: r.id, ...r.fields }))
@@ -64,10 +65,19 @@ export class ClinicalService {
     await this.records.update(id, fields)
     return { id, ...fields }
   }
+  async deleteRecord(id: number, actor: ClinicalActor) {
+    await this.getRecord(id, actor) // verifica que existe y que el usuario tiene permiso
+    const [evals, sessions] = [await this.evaluations.list(), await this.progress.list()]
+    for (const r of evals.filter(r => this.linkedId(r) === id)) await this.evaluations.delete(r.id)
+    for (const r of sessions.filter(r => this.linkedId(r) === id)) await this.progress.delete(r.id)
+    await this.records.delete(id)
+    return { id, deleted: true }
+  }
   async listEvaluations(actor: ClinicalActor, recordId?: number) {
+    if (recordId) { await this.getRecord(recordId, actor); return (await this.evaluations.list()).filter(r => this.linkedId(r) === recordId).map(r => ({ id: r.id, ...r.fields })) }
     const [all, records] = await Promise.all([this.evaluations.list(), this.records.list()])
     const visible = new Set(records.filter(r => this.canSee(r, actor)).map(r => r.id))
-    return all.filter(r => { const rid = Number((r.fields.Historia as any)?.[0]?.id ?? r.fields.Historia); return visible.has(rid) && (!recordId || rid === recordId) }).map(r => ({ id: r.id, ...r.fields }))
+    return all.filter(r => visible.has(this.linkedId(r))).map(r => ({ id: r.id, ...r.fields }))
   }
   async createEvaluation(input: EvaluationInput, actor: ClinicalActor) {
     await this.getRecord(input.historiaId, actor)
@@ -77,9 +87,10 @@ export class ClinicalService {
     return this.evaluations.create({ Historia: [{ id: input.historiaId }], Fecha: `${date}T00:00:00.000Z`, EVADolor: input.evaDolor, Movilidad: clean(input.movilidad), FuerzaMuscular: clean(input.fuerzaMuscular), PruebasFuncionales: clean(input.pruebasFuncionales), Observaciones: clean(input.observaciones), ProfesionalCorreo: actor.email.toLowerCase() })
   }
   async listProgress(actor: ClinicalActor, recordId?: number) {
+    if (recordId) { await this.getRecord(recordId, actor); return (await this.progress.list()).filter(r => this.linkedId(r) === recordId).map(r => ({ id: r.id, ...r.fields })) }
     const [all, records] = await Promise.all([this.progress.list(), this.records.list()])
     const visible = new Set(records.filter(r => this.canSee(r, actor)).map(r => r.id))
-    return all.filter(r => { const rid = Number((r.fields.Historia as any)?.[0]?.id ?? r.fields.Historia); return visible.has(rid) && (!recordId || rid === recordId) }).map(r => ({ id: r.id, ...r.fields }))
+    return all.filter(r => visible.has(this.linkedId(r))).map(r => ({ id: r.id, ...r.fields }))
   }
   async createProgress(input: ProgressInput, actor: ClinicalActor) {
     await this.getRecord(input.historiaId, actor)
