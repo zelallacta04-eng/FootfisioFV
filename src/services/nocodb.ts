@@ -1,4 +1,3 @@
-
 // Capa de datos FootFisio <-> NocoDB (API v3)
 // Tablas: Usuarios, Pacientes, Citas, Pagos, Historial clínico y Secuencias.
 
@@ -474,6 +473,19 @@ export async function cargarTodo(
       filas[m] = await listar(m)
     } catch (e: any) {
       throw new Error(`Tabla ${TABLAS[m]}: ${e.message}`)
+    }
+  }
+
+  // El fisioterapeuta consulta (solo lectura) pacientes y SUS citas por la API clínica,
+  // porque el proxy de NocoDB no le da acceso a esas tablas.
+  if (role === 'therapist') {
+    for (const [m, ruta] of [['patients', 'patients'], ['appointments', 'appointments']] as const) {
+      try {
+        const lista: any[] = (await clinicaRequest(ruta)) || []
+        filas[m] = lista.map(({ id, ...fields }) => ({ id, fields }))
+      } catch (e: any) {
+        throw new Error(`Tabla ${TABLAS[m]}: ${e.message}`)
+      }
     }
   }
 
