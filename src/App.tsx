@@ -246,8 +246,8 @@ function ModalActions({ onClose, onSave, saveLabel = 'Guardar' }: { onClose: () 
 
 // ─── Appointment Form ──────────────────────────────────────────────────────
 
-function AppointmentForm({ initial, patientNames, onSave, onClose }: {
-  initial?: Partial<Appointment>; patientNames: string[]; onSave: (a: Appointment) => void; onClose: () => void
+function AppointmentForm({ initial, patientNames, onSave, onClose, lockPeople = false }: {
+  initial?: Partial<Appointment>; patientNames: string[]; onSave: (a: Appointment) => void; onClose: () => void; lockPeople?: boolean
 }) {
   const [form, setForm] = useState({
     date: initial?.date ?? new Date().toISOString().slice(0, 10),
@@ -282,15 +282,15 @@ function AppointmentForm({ initial, patientNames, onSave, onClose }: {
           </FormField>
         </FormRow>
         <FormField label="Paciente">
-          <select value={form.patient} onChange={e => set('patient', e.target.value)}>
+          <select value={form.patient} disabled={lockPeople} onChange={e => set('patient', e.target.value)}>
             <option value="">Seleccionar paciente...</option>
             {patientNames.map(n => <option key={n}>{n}</option>)}
           </select>
         </FormField>
         <FormField label="Tratamiento"><input type="text" value={form.treatment} onChange={e => set('treatment', e.target.value)} placeholder="Ej. Fisioterapia general" /></FormField>
         <FormField label="Especialista">
-          <select value={form.doctor} onChange={e => set('doctor', e.target.value)}>
-            {['Dra. Elena Ruiz','Dr. Daniel Ortega'].map(d => <option key={d}>{d}</option>)}
+          <select value={form.doctor} disabled={lockPeople} onChange={e => set('doctor', e.target.value)}>
+            {Array.from(new Set([form.doctor, 'Dra. Elena Ruiz', 'Dr. Daniel Ortega'])).map(d => <option key={d}>{d}</option>)}
           </select>
         </FormField>
       </div>
@@ -574,11 +574,11 @@ function ConfirmDelete({ label, onConfirm, onClose }: { label: string; onConfirm
 
 // ─── Action buttons ────────────────────────────────────────────────────────
 
-function RowActions({ onEdit, onDelete }: { onEdit: () => void; onDelete: () => void }) {
+function RowActions({ onEdit, onDelete }: { onEdit: () => void; onDelete?: () => void }) {
   return (
     <div style={{ display:'flex', gap:4 }}>
       <button onClick={onEdit} title="Editar" style={{ width:30, height:30, borderRadius:6, border:'1.5px solid #e2ebe5', background:'white', cursor:'pointer', display:'flex', alignItems:'center', justifyContent:'center', color:'#2d6a4f', transition:'all 0.15s' }}><Ic.Edit /></button>
-      <button onClick={onDelete} title="Eliminar" style={{ width:30, height:30, borderRadius:6, border:'1.5px solid #fee2e2', background:'white', cursor:'pointer', display:'flex', alignItems:'center', justifyContent:'center', color:'#ef4444', transition:'all 0.15s' }}><Ic.Trash /></button>
+      {onDelete && <button onClick={onDelete} title="Eliminar" style={{ width:30, height:30, borderRadius:6, border:'1.5px solid #fee2e2', background:'white', cursor:'pointer', display:'flex', alignItems:'center', justifyContent:'center', color:'#ef4444', transition:'all 0.15s' }}><Ic.Trash /></button>}
     </div>
   )
 }
@@ -1187,7 +1187,7 @@ function AgendaPag({ data, setData, patients, readOnly = false }: { data: Appoin
                 <td style={{ color:'#6b8c78' }}>{a.doctor}</td>
                 <td style={{ color:'#6b8c78' }}>{a.duration}</td>
                 <td><StatusBadge status={a.status} /></td>
-                <td>{!readOnly && <RowActions onEdit={() => setModal(a)} onDelete={() => setDeleting(a)} />}</td>
+                <td><RowActions onEdit={() => setModal(a)} onDelete={readOnly ? undefined : () => setDeleting(a)} /></td>
               </tr>
             ))}
           </tbody>
@@ -1196,7 +1196,7 @@ function AgendaPag({ data, setData, patients, readOnly = false }: { data: Appoin
       </Card>
       {modal && (
         <Modal title={modal==='add' ? 'Nueva cita' : 'Editar cita'} onClose={() => setModal(null)}>
-          <AppointmentForm initial={modal==='add' ? undefined : modal} patientNames={patientNames} onSave={save} onClose={() => setModal(null)} />
+          <AppointmentForm initial={modal==='add' ? undefined : modal} patientNames={patientNames} onSave={save} onClose={() => setModal(null)} lockPeople={readOnly} />
         </Modal>
       )}
       {deleting && <ConfirmDelete label={`cita de ${deleting.patient} a las ${deleting.time}`} onConfirm={() => setData(d => d.filter(x => x.id!==deleting!.id))} onClose={() => setDeleting(null)} />}
@@ -1232,7 +1232,7 @@ function PacientesPag({ data, setData, readOnly = false }: { data: Patient[]; se
                 <td style={{ color:'#6b8c78' }}>{p.doctor}</td>
                 <td style={{ color:'#6b8c78' }}>{p.lastVisit}</td>
                 <td><StatusBadge status={p.status} /></td>
-                <td>{!readOnly && <RowActions onEdit={() => setModal(p)} onDelete={() => setDeleting(p)} />}</td>
+                <td><RowActions onEdit={() => setModal(p)} onDelete={readOnly ? undefined : () => setDeleting(p)} /></td>
               </tr>
             ))}
           </tbody>
@@ -1729,8 +1729,8 @@ export default function App() {
   }
   // El orden importa: usuarios y pacientes primero, porque el resto se vincula a ellos.
   useEffect(() => { if (datosCargados && !datosCargaError && NOCODB_CONFIGURADO && userRole === 'admin') guardar('users', users, setUsers) }, [datosCargados, datosCargaError, users, userRole])
-  useEffect(() => { if (datosCargados && !datosCargaError && NOCODB_CONFIGURADO && userRole !== 'therapist') guardar('patients', patients, setPatients) }, [datosCargados, datosCargaError, patients, userRole])
-  useEffect(() => { if (datosCargados && !datosCargaError && NOCODB_CONFIGURADO && userRole !== 'therapist') guardar('appointments', appointments, setAppointments) }, [datosCargados, datosCargaError, appointments, userRole])
+  useEffect(() => { if (datosCargados && !datosCargaError && NOCODB_CONFIGURADO) guardar('patients', patients, setPatients) }, [datosCargados, datosCargaError, patients])
+  useEffect(() => { if (datosCargados && !datosCargaError && NOCODB_CONFIGURADO) guardar('appointments', appointments, setAppointments) }, [datosCargados, datosCargaError, appointments])
   useEffect(() => { if (datosCargados && !datosCargaError && NOCODB_CONFIGURADO && (userRole === 'admin' || userRole === 'receptionist')) guardar('payments', payments, setPayments) }, [datosCargados, datosCargaError, payments, userRole])
   useEffect(() => { if (datosCargados && !datosCargaError && NOCODB_CONFIGURADO && (userRole === 'admin' || userRole === 'therapist')) guardar('history', history, setHistory) }, [datosCargados, datosCargaError, history, userRole])
   useEffect(() => { if (datosCargados && !datosCargaError && NOCODB_CONFIGURADO && (userRole === 'admin' || userRole === 'therapist')) guardar('sequences', sequences, setSequences) }, [datosCargados, datosCargaError, sequences, userRole])
@@ -1842,4 +1842,5 @@ export default function App() {
     </div>
     </>
   )
+}
 }
