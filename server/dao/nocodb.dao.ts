@@ -15,11 +15,19 @@ export class NocoDbDao {
   }
   private get endpoint() { return `${this.upstream}/api/v3/data/${encodeURIComponent(this.base)}/${encodeURIComponent(this.tableId)}/records` }
   private async request(path = '', init: RequestInit = {}) {
-    const response = await fetch(`${this.endpoint}${path}`, { ...init, headers: { 'xc-token': this.token, accept: 'application/json', 'content-type': 'application/json', ...(init.headers || {}) } })
-    const text = await response.text(); let body: any = {}
-    try { body = text ? JSON.parse(text) : {} } catch { body = { message: text } }
-    if (!response.ok) throw new Error(`NocoDB ${response.status}: ${body.msg || body.message || 'Error de base de datos'} [${init.method || 'GET'} tabla ${this.tableId}${path ? ' ' + path : ''}]`)
-    return body
+    // NocoDB limita las peticiones por segundo (error 429): se reintenta con espera creciente.
+    for (let attempt = 0; ; attempt++) {
+      const response = await fetch(`${this.endpoint}${path}`, { ...init, headers: { 'xc-token': this.token, accept: 'application/json', 'content-type': 'application/json', ...(init.headers || {}) } })
+      if (response.status === 429 && attempt < 5) {
+        const wait = Number(response.headers.get('retry-after')) * 1000 || 600 * (attempt + 1)
+        await new Promise(r => setTimeout(r, Math.min(wait, 4000)))
+        continue
+      }
+      const text = await response.text(); let body: any = {}
+      try { body = text ? JSON.parse(text) : {} } catch { body = { message: text } }
+      if (!response.ok) throw new Error(`NocoDB ${response.status}: ${body.msg || body.message || 'Error de base de datos'} [${init.method || 'GET'} tabla ${this.tableId}${path ? ' ' + path : ''}]`)
+      return body
+    }
   }
   async list(): Promise<NocoRecord[]> {
     const out: NocoRecord[] = []; let offset = 0
