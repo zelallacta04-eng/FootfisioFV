@@ -38,7 +38,7 @@ export default async (request: Request) => {
     const tableRoles: Record<string, string[]> = {
       [patientsId]: ['admin', 'receptionist'], [appointmentsId]: ['admin', 'receptionist'],
       [paymentsId]: ['admin', 'receptionist'], [historyId]: ['admin', 'therapist'],
-      [sequencesId]: ['admin'], [usersId]: ['admin'],
+      [sequencesId]: ['admin', 'therapist'], [usersId]: ['admin'],
     }
     const allowed = tableRoles[tableId]
     if (!allowed || !allowed.includes(session.role)) return json(403, 'Tu perfil no tiene permiso para acceder a esta tabla.')
