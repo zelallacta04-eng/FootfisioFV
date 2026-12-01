@@ -1,18 +1,19 @@
+import ClinicalRecordsPage from './ClinicalRecordsPage'
 import { useState, useEffect } from 'react'
-import { cargarTodo, sincronizar, registrarEtiquetasDoctor, NOCODB_CONFIGURADO, type Modulo } from './services/nocodb'
+import { cargarTodo, sincronizar, NOCODB_CONFIGURADO, type Modulo } from './services/nocodb'
 
 // ─── Types ─────────────────────────────────────────────────────────────────
 
 type Page = 'login' | 'inicio' | 'agenda' | 'pacientes' | 'historial' | 'pagos' | 'reportes' | 'usuarios' | 'secuencias' | 'configuracion' | 'arquitectura'
 type Role = 'admin' | 'therapist' | 'receptionist'
 type EntryRole = 'patient' | Role
-type LoginState = 'idle' | 'success' | 'wrong-password' | 'user-not-found' | 'locked'
+type LoginState = 'idle' | 'success' | 'wrong-password' | 'user-not-found' | 'locked' | 'unavailable'
 type AppointmentStatus = 'Atendida' | 'Confirmada' | 'En espera' | 'Cancelada'
 type PaymentStatus = 'Pagado' | 'Pendiente' | 'Vencido'
 type ActiveStatus = 'Activo' | 'Inactivo'
 
-interface Appointment { id: number; date?: string; time: string; duration: string; patient: string; email?: string; phone?: string; initials: string; color: string; treatment: string; doctor: string; status: AppointmentStatus }
-interface Patient { id: number; name: string; initials: string; color: string; age: number; phone: string; email: string; condition: string; doctor: string; status: ActiveStatus; lastVisit: string }
+interface Appointment { id: number; date?: string; time: string; duration: string; patient: string; email?: string; phone?: string; initials: string; color: string; treatment: string; doctor: string; status: AppointmentStatus; privacyAccepted?: boolean; website?: string; dni?: string }
+interface Patient { id: number; name: string; initials: string; color: string; age: number; phone: string; email: string; condition: string; doctor: string; status: ActiveStatus; lastVisit: string; dni?: string }
 interface Payment { id: number; patient: string; concept: string; amount: number; date: string; status: PaymentStatus; method: string }
 interface HistoryEntry { id: number; patient: string; date: string; diagnosis: string; treatment: string; doctor: string; session: number; notes: string }
 interface UserRecord { id: number; name: string; initials: string; color: string; role: string; email: string; phone: string; status: ActiveStatus }
@@ -20,12 +21,7 @@ interface Sequence { id: number; name: string; sessions: number; duration: strin
 
 // ─── Auth ──────────────────────────────────────────────────────────────────
 
-const VALID_CREDENTIALS = [
-  { email: 'admin@footfisio.com', password: 'admin123', name: 'Administrador', role: 'admin' as Role },
-  { email: 'e.ruiz@footfisio.com', password: 'elena123', name: 'Dra. Elena Ruiz', role: 'therapist' as Role },
-  { email: 'd.ortega@footfisio.com', password: 'daniel123', name: 'Dr. Daniel Ortega', role: 'therapist' as Role },
-  { email: 'c.lopez@footfisio.com', password: 'carmen123', name: 'Carmen López', role: 'receptionist' as Role },
-]
+// La autenticación se realiza exclusivamente en /api/auth mediante cookie HttpOnly.
 
 // ─── Initial Data ──────────────────────────────────────────────────────────
 
@@ -38,16 +34,16 @@ const INIT_APPOINTMENTS: Appointment[] = [
   { id:6, time:'17:00', duration:'30 min', patient:'Pedro Alvarado', initials:'PA', color:'#e0f2fe', treatment:'Electroestimulación', doctor:'Dra. Elena Ruiz', status:'Confirmada' },
 ]
 const INIT_PATIENTS: Patient[] = [
-  { id:1, name:'María González', initials:'MG', color:'#d1fae5', age:35, phone:'+34 611 234 567', email:'m.gonzalez@email.com', condition:'Rehabilitación de rodilla', doctor:'Dra. Elena Ruiz', status:'Activo', lastVisit:'30/09/2026' },
-  { id:2, name:'Carlos Martínez', initials:'CM', color:'#dbeafe', age:42, phone:'+34 622 345 678', email:'c.martinez@email.com', condition:'Fisioterapia general', doctor:'Dr. Daniel Ortega', status:'Activo', lastVisit:'30/09/2026' },
-  { id:3, name:'Lucía Fernández', initials:'LF', color:'#ede9fe', age:28, phone:'+34 633 456 789', email:'l.fernandez@email.com', condition:'Fisioterapia deportiva', doctor:'Dra. Elena Ruiz', status:'Activo', lastVisit:'30/09/2026' },
-  { id:4, name:'Javier Rodríguez', initials:'JR', color:'#fef3c7', age:51, phone:'+34 644 567 890', email:'j.rodriguez@email.com', condition:'Recuperación de hombro', doctor:'Dra. Elena Ruiz', status:'Activo', lastVisit:'28/09/2026' },
-  { id:5, name:'Ana Pérez', initials:'AP', color:'#fce7f3', age:63, phone:'+34 655 678 901', email:'a.perez@email.com', condition:'Artritis de cadera', doctor:'Dr. Daniel Ortega', status:'Activo', lastVisit:'25/09/2026' },
-  { id:6, name:'Pedro Alvarado', initials:'PA', color:'#e0f2fe', age:39, phone:'+34 666 789 012', email:'p.alvarado@email.com', condition:'Electroestimulación lumbar', doctor:'Dra. Elena Ruiz', status:'Inactivo', lastVisit:'10/09/2026' },
+  { id:1, name:'María González', initials:'MG', color:'#d1fae5', age:35, phone:'+51 911 234 567', email:'m.gonzalez@email.com', condition:'Rehabilitación de rodilla', doctor:'Dra. Elena Ruiz', status:'Activo', lastVisit:'30/09/2026' },
+  { id:2, name:'Carlos Martínez', initials:'CM', color:'#dbeafe', age:42, phone:'+51 922 345 678', email:'c.martinez@email.com', condition:'Fisioterapia general', doctor:'Dr. Daniel Ortega', status:'Activo', lastVisit:'30/09/2026' },
+  { id:3, name:'Lucía Fernández', initials:'LF', color:'#ede9fe', age:28, phone:'+51 933 456 789', email:'l.fernandez@email.com', condition:'Fisioterapia deportiva', doctor:'Dra. Elena Ruiz', status:'Activo', lastVisit:'30/09/2026' },
+  { id:4, name:'Javier Rodríguez', initials:'JR', color:'#fef3c7', age:51, phone:'+51 944 567 890', email:'j.rodriguez@email.com', condition:'Recuperación de hombro', doctor:'Dra. Elena Ruiz', status:'Activo', lastVisit:'28/09/2026' },
+  { id:5, name:'Ana Pérez', initials:'AP', color:'#fce7f3', age:63, phone:'+51 955 678 901', email:'a.perez@email.com', condition:'Artritis de cadera', doctor:'Dr. Daniel Ortega', status:'Activo', lastVisit:'25/09/2026' },
+  { id:6, name:'Pedro Alvarado', initials:'PA', color:'#e0f2fe', age:39, phone:'+51 966 789 012', email:'p.alvarado@email.com', condition:'Electroestimulación lumbar', doctor:'Dra. Elena Ruiz', status:'Inactivo', lastVisit:'10/09/2026' },
 ]
 const INIT_PAYMENTS: Payment[] = [
   { id:1, patient:'María González', concept:'Sesión de fisioterapia × 4', amount:180, date:'30/09/2026', status:'Pagado', method:'Tarjeta' },
-  { id:2, patient:'Carlos Martínez', concept:'Evaluación inicial + 2 sesiones', amount:110, date:'30/09/2026', status:'Pendiente', method:'Transferencia' },
+  { id:2, patient:'Carlos Martínez', concept:'Evaluación inicial + 2 sesiones', amount:110, date:'30/09/2026', status:'Pendiente', method:'Banca móvil / Yape' },
   { id:3, patient:'Lucía Fernández', concept:'Bono 10 sesiones deportivas', amount:350, date:'29/09/2026', status:'Pagado', method:'Efectivo' },
   { id:4, patient:'Javier Rodríguez', concept:'Sesión de fisioterapia × 3', amount:135, date:'28/09/2026', status:'Vencido', method:'Efectivo' },
   { id:5, patient:'Ana Pérez', concept:'Tratamiento articular × 5', amount:225, date:'25/09/2026', status:'Pendiente', method:'Tarjeta' },
@@ -61,10 +57,10 @@ const INIT_HISTORY: HistoryEntry[] = [
   { id:5, patient:'Ana Pérez', date:'25/09/2026', diagnosis:'Coxartrosis bilateral', treatment:'Hidroterapia + ejercicios pasivos', doctor:'Dr. Daniel Ortega', session:10, notes:'Paciente colaboradora. Se trabaja la marcha y el equilibrio.' },
 ]
 const INIT_USERS: UserRecord[] = [
-  { id:1, name:'Elena Ruiz', initials:'ER', color:'#d1fae5', role:'Fisioterapeuta', email:'e.ruiz@footfisio.com', phone:'+34 611 100 200', status:'Activo' },
-  { id:2, name:'Daniel Ortega', initials:'DO', color:'#dbeafe', role:'Fisioterapeuta', email:'d.ortega@footfisio.com', phone:'+34 622 200 300', status:'Activo' },
-  { id:3, name:'Carmen López', initials:'CL', color:'#fce7f3', role:'Recepcionista', email:'c.lopez@footfisio.com', phone:'+34 633 300 400', status:'Activo' },
-  { id:4, name:'Administrador', initials:'AD', color:'#fef3c7', role:'Administrador', email:'admin@footfisio.com', phone:'+34 644 400 500', status:'Activo' },
+  { id:1, name:'Elena Ruiz', initials:'ER', color:'#d1fae5', role:'Fisioterapeuta', email:'e.ruiz@footfisio.com', phone:'+51 911 100 200', status:'Activo' },
+  { id:2, name:'Daniel Ortega', initials:'DO', color:'#dbeafe', role:'Fisioterapeuta', email:'d.ortega@footfisio.com', phone:'+51 922 200 300', status:'Activo' },
+  { id:3, name:'Carmen López', initials:'CL', color:'#fce7f3', role:'Recepcionista', email:'c.lopez@footfisio.com', phone:'+51 933 300 400', status:'Activo' },
+  { id:4, name:'Administrador', initials:'AD', color:'#fef3c7', role:'Administrador', email:'admin@footfisio.com', phone:'+51 944 400 500', status:'Activo' },
 ]
 const INIT_SEQUENCES: Sequence[] = [
   { id:1, name:'Protocolo rodilla post-cirugía', sessions:12, duration:'50 min', category:'Rehabilitación', exercises:8, status:'Activo' },
@@ -76,7 +72,31 @@ const INIT_SEQUENCES: Sequence[] = [
 
 const AVATAR_COLORS = ['#d1fae5','#dbeafe','#ede9fe','#fce7f3','#fef3c7','#e0f2fe','#fce4d6','#f0fdf4']
 function getInitials(name: string) { return name.split(' ').slice(0,2).map(w => w[0]).join('').toUpperCase() }
+// ── Celulares de Perú: prefijo +51 fijo y exactamente 9 dígitos ──
+const soloCelular = (v?: string) => {
+  let d = (v || '').replace(/\D/g, '')
+  if (d.length > 9 && d.startsWith('51')) d = d.slice(2) // al pegar un número con +51
+  return d.slice(0, 9)
+}
+const celularInicial = (v?: string) => { const d = (v || '').replace(/\D/g, ''); return d.length > 9 ? d.slice(-9) : d }
+const formatoCelular = (d: string) => d.length === 9 ? `+51 ${d.slice(0,3)} ${d.slice(3,6)} ${d.slice(6)}` : ''
+function PhoneInput({ value, onChange, required, disabled, id, invalid, quiet, onBlur }: { value: string; onChange: (v: string) => void; required?: boolean; disabled?: boolean; id?: string; invalid?: boolean; quiet?: boolean; onBlur?: () => void }) {
+  const incompleto = !quiet && value.length > 0 && value.length < 9
+  return (
+    <div>
+      <div style={{ position:'relative', opacity: disabled ? 0.6 : 1 }}>
+        <span style={{ position:'absolute', left:14, top:'50%', transform:'translateY(-50%)', fontSize:14, fontWeight:600, color:'#456657', pointerEvents:'none' }}>+51</span>
+        <input id={id} name={id ? 'tel' : undefined} type="text" inputMode="numeric" autoComplete="tel-national" pattern="[0-9]{9}" title="Ingresa los 9 dígitos del celular" value={value} disabled={disabled} required={required}
+          aria-invalid={invalid || undefined} onBlur={onBlur}
+          onChange={e => onChange(soloCelular(e.target.value))} placeholder="999 999 999" style={{ paddingLeft:52, ...(invalid ? { borderColor:'#dc2626' } : {}) }} />
+      </div>
+      {incompleto && <span style={{ display:'block', marginTop:5, color:'#b91c1c', fontSize:12 }}>Ingresa los 9 dígitos del celular ({value.length}/9)</span>}
+    </div>
+  )
+}
 let nextId = 100
+// Se activa cuando la tabla Pacientes ya tiene la columna DNI (misma variable que usa el servidor).
+const DNI_HABILITADO = import.meta.env.VITE_PACIENTES_COLUMNA_DNI === 'true'
 
 // ─── Icons ─────────────────────────────────────────────────────────────────
 
@@ -127,12 +147,12 @@ function Avatar({ initials, color, size = 36 }: { initials: string; color: strin
 }
 
 function Card({ children, style }: { children: React.ReactNode; style?: React.CSSProperties }) {
-  return <div style={{ background:'white', borderRadius:14, border:'1px solid #e2ebe5', padding:24, ...style }}>{children}</div>
+  return <div className="ui-card" style={{ background:'white', borderRadius:14, border:'1px solid #e2ebe5', padding:24, ...style }}>{children}</div>
 }
 
 function PageHeader({ title, sub, action }: { title: string; sub?: string; action?: React.ReactNode }) {
   return (
-    <div style={{ display:'flex', alignItems:'flex-start', justifyContent:'space-between', marginBottom:28 }}>
+    <div className="page-header" style={{ display:'flex', alignItems:'flex-start', justifyContent:'space-between', marginBottom:28 }}>
       <div>
         <h1 style={{ fontFamily:'Instrument Sans', fontSize:24, fontWeight:700, color:'#162d20', margin:0, letterSpacing:'-0.5px' }}>{title}</h1>
         {sub && <p style={{ fontSize:14, color:'#6b8c78', marginTop:4, margin:'4px 0 0' }}>{sub}</p>}
@@ -194,7 +214,7 @@ function Modal({ title, onClose, children, wide }: { title: string; onClose: () 
   return (
     <div style={{ position:'fixed', inset:0, background:'rgba(22,45,32,0.55)', zIndex:1000, display:'flex', alignItems:'center', justifyContent:'center', backdropFilter:'blur(2px)' }}
       onClick={e => { if (e.target === e.currentTarget) onClose() }}>
-      <div style={{ background:'white', borderRadius:18, padding:'28px 32px', width:`min(${wide ? 700 : 520}px, 95vw)`, maxHeight:'90vh', overflowY:'auto', boxShadow:'0 20px 60px rgba(22,45,32,0.25)' }}>
+      <div className="modal-box" style={{ background:'white', borderRadius:18, padding:'28px 32px', width:`min(${wide ? 700 : 520}px, 95vw)`, maxHeight:'90vh', overflowY:'auto', boxShadow:'0 20px 60px rgba(22,45,32,0.25)' }}>
         <div style={{ display:'flex', alignItems:'center', justifyContent:'space-between', marginBottom:24 }}>
           <h3 style={{ fontFamily:'Instrument Sans', fontSize:19, fontWeight:700, color:'#162d20', margin:0 }}>{title}</h3>
           <button onClick={onClose} style={{ width:32, height:32, borderRadius:8, border:'none', background:'#f0f4f1', cursor:'pointer', display:'flex', alignItems:'center', justifyContent:'center', color:'#6b8c78' }}><Ic.X /></button>
@@ -205,22 +225,23 @@ function Modal({ title, onClose, children, wide }: { title: string; onClose: () 
   )
 }
 
-function FormField({ label, children }: { label: string; children: React.ReactNode }) {
+function FormField({ label, children, htmlFor, error, errorId }: { label: string; children: React.ReactNode; htmlFor?: string; error?: string; errorId?: string }) {
   return (
     <div>
-      <label style={{ display:'block', fontSize:13, fontWeight:600, color:'#2d3748', marginBottom:6 }}>{label}</label>
+      <label htmlFor={htmlFor} style={{ display:'block', fontSize:13, fontWeight:600, color:'#2d3748', marginBottom:6 }}>{label}</label>
       {children}
+      {error && <span id={errorId} role="alert" style={{ display:'block', marginTop:6, color:'#b91c1c', fontSize:12 }}>{error}</span>}
     </div>
   )
 }
 
 function FormRow({ children }: { children: React.ReactNode }) {
-  return <div style={{ display:'grid', gridTemplateColumns:'1fr 1fr', gap:16 }}>{children}</div>
+  return <div className="form-row" style={{ display:'grid', gridTemplateColumns:'1fr 1fr', gap:16 }}>{children}</div>
 }
 
 function ModalActions({ onClose, onSave, saveLabel = 'Guardar' }: { onClose: () => void; onSave: () => void; saveLabel?: string }) {
   return (
-    <div style={{ display:'flex', justifyContent:'flex-end', gap:10, marginTop:24 }}>
+    <div className="modal-actions" style={{ display:'flex', justifyContent:'flex-end', gap:10, marginTop:24 }}>
       <button className="btn-secondary" onClick={onClose}>Cancelar</button>
       <button className="btn-primary" onClick={onSave}>{saveLabel}</button>
     </div>
@@ -229,18 +250,18 @@ function ModalActions({ onClose, onSave, saveLabel = 'Guardar' }: { onClose: () 
 
 // ─── Appointment Form ──────────────────────────────────────────────────────
 
-function AppointmentForm({ initial, patientNames, onSave, onClose }: {
-  initial?: Partial<Appointment>; patientNames: string[]; onSave: (a: Appointment) => void; onClose: () => void
+function AppointmentForm({ initial, patientNames, doctorNames = [], onSave, onClose, lockPeople = false }: {
+  initial?: Partial<Appointment>; patientNames: string[]; doctorNames?: string[]; onSave: (a: Appointment) => void; onClose: () => void; lockPeople?: boolean
 }) {
   const [form, setForm] = useState({
     date: initial?.date ?? new Date().toISOString().slice(0, 10),
     time: initial?.time ?? '09:00', duration: initial?.duration ?? '50 min',
     patient: initial?.patient ?? '', treatment: initial?.treatment ?? '',
-    doctor: initial?.doctor ?? 'Dra. Elena Ruiz', status: initial?.status ?? 'Confirmada' as AppointmentStatus,
+    doctor: initial?.doctor ?? doctorNames[0] ?? '', status: initial?.status ?? 'Confirmada' as AppointmentStatus,
   })
   const set = (k: string, v: string) => setForm(f => ({ ...f, [k]: v }))
   const handleSave = () => {
-    if (!form.patient || !form.treatment) return
+    if (!form.patient || !form.treatment || !form.doctor) return
     const name = form.patient
     onSave({ id: initial?.id ?? ++nextId, ...form, email:initial?.email, phone:initial?.phone, status: form.status as AppointmentStatus, initials: getInitials(name), color: initial?.color ?? AVATAR_COLORS[nextId % AVATAR_COLORS.length] })
     onClose()
@@ -265,15 +286,15 @@ function AppointmentForm({ initial, patientNames, onSave, onClose }: {
           </FormField>
         </FormRow>
         <FormField label="Paciente">
-          <select value={form.patient} onChange={e => set('patient', e.target.value)}>
+          <select value={form.patient} disabled={lockPeople} onChange={e => set('patient', e.target.value)}>
             <option value="">Seleccionar paciente...</option>
             {patientNames.map(n => <option key={n}>{n}</option>)}
           </select>
         </FormField>
         <FormField label="Tratamiento"><input type="text" value={form.treatment} onChange={e => set('treatment', e.target.value)} placeholder="Ej. Fisioterapia general" /></FormField>
         <FormField label="Especialista">
-          <select value={form.doctor} onChange={e => set('doctor', e.target.value)}>
-            {['Dra. Elena Ruiz','Dr. Daniel Ortega'].map(d => <option key={d}>{d}</option>)}
+          <select value={form.doctor} disabled={lockPeople} onChange={e => set('doctor', e.target.value)}>
+            {Array.from(new Set([form.doctor, ...doctorNames].filter(Boolean))).map(d => <option key={d}>{d}</option>)}
           </select>
         </FormField>
       </div>
@@ -284,23 +305,27 @@ function AppointmentForm({ initial, patientNames, onSave, onClose }: {
 
 // ─── Patient Form ──────────────────────────────────────────────────────────
 
-function PatientForm({ initial, onSave, onClose }: {
-  initial?: Partial<Patient>; onSave: (p: Patient) => void; onClose: () => void
+function PatientForm({ initial, doctorNames = [], onSave, onClose }: {
+  initial?: Partial<Patient>; doctorNames?: string[]; onSave: (p: Patient) => void; onClose: () => void
 }) {
   const [form, setForm] = useState({
-    name: initial?.name ?? '', age: String(initial?.age ?? ''), phone: initial?.phone ?? '',
-    email: initial?.email ?? '', condition: initial?.condition ?? '',
-    doctor: initial?.doctor ?? 'Dra. Elena Ruiz', status: initial?.status ?? 'Activo' as ActiveStatus,
+    name: initial?.name ?? '', age: String(initial?.age ?? ''), phone: celularInicial(initial?.phone),
+    email: initial?.email ?? '', condition: initial?.condition ?? '', dni: initial?.dni ?? '',
+    doctor: initial?.doctor ?? doctorNames[0] ?? '', status: initial?.status ?? 'Activo' as ActiveStatus,
   })
+  const [dniError,setDniError] = useState('')
   const set = (k: string, v: string) => setForm(f => ({ ...f, [k]: v }))
   const handleSave = () => {
     if (!form.name || !form.condition) return
+    if (form.phone && form.phone.length !== 9) return
+    // En recepción el DNI es obligatorio (en la web de solicitud de citas es opcional).
+    if (DNI_HABILITADO && !/^\d{8}$/.test(form.dni)) { setDniError(form.dni ? 'El DNI debe tener 8 dígitos.' : 'El DNI es obligatorio para registrar al paciente en recepción.'); return }
     onSave({
       id: initial?.id ?? ++nextId, name: form.name, initials: getInitials(form.name),
       color: initial?.color ?? AVATAR_COLORS[nextId % AVATAR_COLORS.length],
-      age: parseInt(form.age) || 0, phone: form.phone, email: form.email,
-      condition: form.condition, doctor: form.doctor, status: form.status as ActiveStatus,
-      lastVisit: initial?.lastVisit ?? new Date().toLocaleDateString('es-ES'),
+      age: parseInt(form.age) || 0, phone: formatoCelular(form.phone), email: form.email,
+      condition: form.condition, doctor: form.doctor, status: form.status as ActiveStatus, dni: DNI_HABILITADO ? form.dni : initial?.dni,
+      lastVisit: initial?.lastVisit ?? new Date().toLocaleDateString('es-PE'),
     })
     onClose()
   }
@@ -312,14 +337,19 @@ function PatientForm({ initial, onSave, onClose }: {
           <FormField label="Edad"><input type="number" value={form.age} onChange={e => set('age', e.target.value)} placeholder="Años" min="0" max="120" /></FormField>
         </FormRow>
         <FormRow>
-          <FormField label="Teléfono"><input type="text" value={form.phone} onChange={e => set('phone', e.target.value)} placeholder="+34 600 000 000" /></FormField>
+          <FormField label="Teléfono"><PhoneInput value={form.phone} onChange={v => set('phone', v)} /></FormField>
           <FormField label="Correo electrónico"><input type="email" value={form.email} onChange={e => set('email', e.target.value)} placeholder="correo@email.com" /></FormField>
         </FormRow>
+        {DNI_HABILITADO && (
+          <FormField label="DNI (obligatorio)" htmlFor="pf-dni" error={dniError} errorId="pf-dni-err">
+            <input id="pf-dni" type="text" inputMode="numeric" maxLength={8} value={form.dni} onChange={e => { set('dni', e.target.value.replace(/\D/g, '').slice(0, 8)); setDniError('') }} placeholder="8 dígitos" aria-invalid={!!dniError} style={dniError ? { borderColor:'#dc2626' } : undefined} />
+          </FormField>
+        )}
         <FormField label="Condición / Motivo de consulta"><input type="text" value={form.condition} onChange={e => set('condition', e.target.value)} placeholder="Ej. Lumbalgia mecánica" /></FormField>
         <FormRow>
           <FormField label="Especialista asignado">
             <select value={form.doctor} onChange={e => set('doctor', e.target.value)}>
-              {['Dra. Elena Ruiz','Dr. Daniel Ortega'].map(d => <option key={d}>{d}</option>)}
+              {Array.from(new Set([form.doctor, ...doctorNames].filter(Boolean))).map(d => <option key={d}>{d}</option>)}
             </select>
           </FormField>
           <FormField label="Estado">
@@ -340,7 +370,7 @@ function HistoryForm({ initial, patientNames, onSave, onClose }: {
   initial?: Partial<HistoryEntry>; patientNames: string[]; onSave: (h: HistoryEntry) => void; onClose: () => void
 }) {
   const [form, setForm] = useState({
-    patient: initial?.patient ?? '', date: initial?.date ?? new Date().toLocaleDateString('es-ES'),
+    patient: initial?.patient ?? '', date: initial?.date ?? new Date().toLocaleDateString('es-PE'),
     diagnosis: initial?.diagnosis ?? '', treatment: initial?.treatment ?? '',
     doctor: initial?.doctor ?? 'Dra. Elena Ruiz', session: String(initial?.session ?? '1'),
     notes: initial?.notes ?? '',
@@ -389,7 +419,7 @@ function PaymentForm({ initial, patientNames, onSave, onClose }: {
 }) {
   const [form, setForm] = useState({
     patient: initial?.patient ?? '', concept: initial?.concept ?? '',
-    amount: String(initial?.amount ?? ''), date: initial?.date ?? new Date().toLocaleDateString('es-ES'),
+    amount: String(initial?.amount ?? ''), date: initial?.date ?? new Date().toLocaleDateString('es-PE'),
     status: initial?.status ?? 'Pendiente' as PaymentStatus, method: initial?.method ?? 'Tarjeta',
   })
   const set = (k: string, v: string) => setForm(f => ({ ...f, [k]: v }))
@@ -409,13 +439,13 @@ function PaymentForm({ initial, patientNames, onSave, onClose }: {
         </FormField>
         <FormField label="Concepto"><input type="text" value={form.concept} onChange={e => set('concept', e.target.value)} placeholder="Ej. Sesión de fisioterapia × 4" /></FormField>
         <FormRow>
-          <FormField label="Importe (€)"><input type="number" value={form.amount} onChange={e => set('amount', e.target.value)} placeholder="0.00" min="0" step="0.01" /></FormField>
+          <FormField label="Importe (S/)"><input type="number" value={form.amount} onChange={e => set('amount', e.target.value)} placeholder="0.00" min="0" step="0.01" /></FormField>
           <FormField label="Fecha"><input type="text" value={form.date} onChange={e => set('date', e.target.value)} placeholder="DD/MM/AAAA" /></FormField>
         </FormRow>
         <FormRow>
           <FormField label="Método de pago">
             <select value={form.method} onChange={e => set('method', e.target.value)}>
-              {['Tarjeta','Efectivo','Transferencia','Bizum'].map(m => <option key={m}>{m}</option>)}
+              {['Tarjeta','Efectivo','Banca móvil / Yape'].map(m => <option key={m}>{m}</option>)}
             </select>
           </FormField>
           <FormField label="Estado">
@@ -436,19 +466,37 @@ function UserForm({ initial, onSave, onClose }: {
   initial?: Partial<UserRecord>; onSave: (u: UserRecord) => void; onClose: () => void
 }) {
   const [form, setForm] = useState({
-    name: initial?.name ?? '', role: initial?.role ?? 'Fisioterapeuta',
-    email: initial?.email ?? '', phone: initial?.phone ?? '', status: initial?.status ?? 'Activo' as ActiveStatus,
+    name: initial?.name ?? '', role: initial?.role ?? 'Recepcionista',
+    email: initial?.email ?? '', phone: celularInicial(initial?.phone), status: initial?.status ?? 'Activo' as ActiveStatus,
+    password: '',
   })
+  const [loading, setLoading] = useState(false)
+  const [error, setError] = useState('')
   const set = (k: string, v: string) => setForm(f => ({ ...f, [k]: v }))
-  const handleSave = () => {
-    if (!form.name || !form.email) return
-    onSave({ id: initial?.id ?? ++nextId, ...form, status: form.status as ActiveStatus, initials: getInitials(form.name), color: initial?.color ?? AVATAR_COLORS[nextId % AVATAR_COLORS.length] })
-    onClose()
+  const handleSave = async () => {
+    if (!form.name.trim() || !form.email.trim()) { setError('Completa el nombre y el correo electrónico.'); return }
+    if (form.phone && form.phone.length !== 9) { setError('El celular debe tener 9 dígitos.'); return }
+    if (!initial?.id && form.password.length < 12) { setError('La contraseña debe tener al menos 12 caracteres.'); return }
+    setLoading(true); setError('')
+    try {
+      if (!initial?.id) {
+        const roleMap: Record<string, string> = { Administrador:'admin', Fisioterapeuta:'therapist', Recepcionista:'receptionist' }
+        const response = await fetch('/api/auth/users', {
+          method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ name: form.name.trim(), email: form.email.trim(), role: roleMap[form.role], password: form.password, status: form.status }),
+        })
+        const body = await response.json().catch(() => ({}))
+        if (!response.ok) throw new Error(body.error || 'No se pudo crear la cuenta de acceso.')
+      }
+      onSave({ id: initial?.id ?? ++nextId, name: form.name.trim(), role: form.role, email: form.email.trim(), phone: formatoCelular(form.phone), status: form.status as ActiveStatus, initials: getInitials(form.name), color: initial?.color ?? AVATAR_COLORS[nextId % AVATAR_COLORS.length] })
+      onClose()
+    } catch (e) { setError(e instanceof Error ? e.message : 'No se pudo guardar el usuario.') }
+    finally { setLoading(false) }
   }
   return (
     <>
       <div style={{ display:'flex', flexDirection:'column', gap:16 }}>
-        <FormField label="Nombre completo"><input type="text" value={form.name} onChange={e => set('name', e.target.value)} placeholder="Nombre y apellidos" /></FormField>
+        <FormField label="Nombre completo"><input type="text" value={form.name} onChange={e => set('name', e.target.value)} placeholder="Nombre y apellidos" maxLength={120} /></FormField>
         <FormField label="Rol">
           <select value={form.role} onChange={e => set('role', e.target.value)}>
             {['Administrador','Fisioterapeuta','Recepcionista'].map(r => <option key={r}>{r}</option>)}
@@ -456,15 +504,21 @@ function UserForm({ initial, onSave, onClose }: {
         </FormField>
         <FormRow>
           <FormField label="Correo electrónico"><input type="email" value={form.email} onChange={e => set('email', e.target.value)} placeholder="correo@footfisio.com" /></FormField>
-          <FormField label="Teléfono"><input type="text" value={form.phone} onChange={e => set('phone', e.target.value)} placeholder="+34 600 000 000" /></FormField>
+          <FormField label="Teléfono"><PhoneInput value={form.phone} onChange={v => set('phone', v)} /></FormField>
         </FormRow>
+        {!initial?.id && <FormField label="Contraseña inicial (mínimo 12 caracteres)"><input type="password" value={form.password} onChange={e => set('password', e.target.value)} autoComplete="new-password" minLength={12} placeholder="Crea una contraseña segura" /></FormField>}
         <FormField label="Estado">
           <select value={form.status} onChange={e => set('status', e.target.value)}>
             {(['Activo','Inactivo'] as ActiveStatus[]).map(s => <option key={s}>{s}</option>)}
           </select>
         </FormField>
+        {error && <p role="alert" style={{ margin:0, padding:10, borderRadius:8, background:'#fee2e2', color:'#991b1b', fontSize:13 }}>{error}</p>}
+        {!initial?.id && <p style={{ margin:0, color:'#64756b', fontSize:12, lineHeight:1.5 }}>También se creará una cuenta en UsuariosAuth para que esta persona pueda iniciar sesión con el rol seleccionado.</p>}
       </div>
-      <ModalActions onClose={onClose} onSave={handleSave} saveLabel={initial?.id ? 'Actualizar usuario' : 'Crear usuario'} />
+      <div style={{ display:'flex', justifyContent:'flex-end', gap:10, marginTop:24 }}>
+        <button className="btn-secondary" onClick={onClose} disabled={loading}>Cancelar</button>
+        <button className="btn-primary" onClick={() => void handleSave()} disabled={loading}>{loading ? 'Creando…' : initial?.id ? 'Actualizar usuario' : 'Crear usuario y acceso'}</button>
+      </div>
     </>
   )
 }
@@ -532,11 +586,11 @@ function ConfirmDelete({ label, onConfirm, onClose }: { label: string; onConfirm
 
 // ─── Action buttons ────────────────────────────────────────────────────────
 
-function RowActions({ onEdit, onDelete }: { onEdit: () => void; onDelete: () => void }) {
+function RowActions({ onEdit, onDelete }: { onEdit: () => void; onDelete?: () => void }) {
   return (
     <div style={{ display:'flex', gap:4 }}>
       <button onClick={onEdit} title="Editar" style={{ width:30, height:30, borderRadius:6, border:'1.5px solid #e2ebe5', background:'white', cursor:'pointer', display:'flex', alignItems:'center', justifyContent:'center', color:'#2d6a4f', transition:'all 0.15s' }}><Ic.Edit /></button>
-      <button onClick={onDelete} title="Eliminar" style={{ width:30, height:30, borderRadius:6, border:'1.5px solid #fee2e2', background:'white', cursor:'pointer', display:'flex', alignItems:'center', justifyContent:'center', color:'#ef4444', transition:'all 0.15s' }}><Ic.Trash /></button>
+      {onDelete && <button onClick={onDelete} title="Eliminar" style={{ width:30, height:30, borderRadius:6, border:'1.5px solid #fee2e2', background:'white', cursor:'pointer', display:'flex', alignItems:'center', justifyContent:'center', color:'#ef4444', transition:'all 0.15s' }}><Ic.Trash /></button>}
     </div>
   )
 }
@@ -555,10 +609,10 @@ const NAV_ITEMS = [
   { id:'arquitectura', label:'Arquitectura de software', icon: Ic.Settings, roles: ['admin'], adminOnly: true },
 ]
 
-function Sidebar({ active, onNav, role }: { active: Page; onNav: (p: Page) => void; role: Role }) {
+function Sidebar({ active, onNav, role, open }: { active: Page; onNav: (p: Page) => void; role: Role; open?: boolean }) {
   const visibleItems = NAV_ITEMS.filter(i => i.roles.includes(role))
   return (
-    <aside style={{ width:208, minHeight:'100vh', background:'#162d20', display:'flex', flexDirection:'column', flexShrink:0, position:'fixed', left:0, top:0, bottom:0, zIndex:100 }}>
+    <aside className={`app-sidebar${open ? ' open' : ''}`} style={{ width:208, minHeight:'100vh', background:'#162d20', display:'flex', flexDirection:'column', flexShrink:0, position:'fixed', left:0, top:0, bottom:0, zIndex:100 }}>
       <div style={{ padding:'22px 20px', borderBottom:'1px solid rgba(255,255,255,0.08)' }}>
         <div style={{ display:'flex', alignItems:'center', gap:10 }}>
           <PulseLogo />
@@ -625,7 +679,7 @@ function AccessChoice({ onSelect, onBack }: { onSelect: (role: EntryRole) => voi
   return (
     <div style={{ minHeight:'100vh', background:'linear-gradient(145deg, #edf4ef 0%, #f8faf8 55%, #e5f0e9 100%)', padding:'40px clamp(24px, 6vw, 80px)', display:'flex', alignItems:'center' }}>
       <div style={{ width:'100%', maxWidth:1080, margin:'0 auto' }}>
-        <div style={{ display:'flex', alignItems:'center', justifyContent:'space-between', marginBottom:48 }}>
+        <div className="access-top" style={{ display:'flex', alignItems:'center', justifyContent:'space-between', marginBottom:48 }}>
           <div style={{ display:'flex', alignItems:'center', gap:12 }}>
             <PulseLogo />
             <div>
@@ -637,10 +691,10 @@ function AccessChoice({ onSelect, onBack }: { onSelect: (role: EntryRole) => voi
         </div>
         <div style={{ maxWidth:620, marginBottom:36 }}>
           <div style={{ color:'#2d6a4f', fontSize:11, fontWeight:700, letterSpacing:'0.14em', textTransform:'uppercase', marginBottom:12 }}>Bienvenido</div>
-          <h1 style={{ color:'#162d20', fontSize:38, lineHeight:1.15, letterSpacing:'-1px', margin:'0 0 12px' }}>¿Cómo quieres acceder?</h1>
+          <h1 className="access-title" style={{ color:'#162d20', fontSize:38, lineHeight:1.15, letterSpacing:'-1px', margin:'0 0 12px' }}>¿Cómo quieres acceder?</h1>
           <p style={{ color:'#6b8c78', fontSize:15, lineHeight:1.7, margin:0 }}>Selecciona tu perfil para mostrarte únicamente las herramientas que necesitas.</p>
         </div>
-        <div style={{ display:'grid', gridTemplateColumns:'repeat(2, minmax(0, 1fr))', gap:18 }}>
+        <div className="access-grid" style={{ display:'grid', gridTemplateColumns:'repeat(2, minmax(0, 1fr))', gap:18 }}>
           {options.map(option => (
             <button key={option.role} onClick={() => onSelect(option.role)} className="access-card"
               style={{ background:'white', border:'1px solid #e2ebe5', borderRadius:16, padding:24, textAlign:'left', cursor:'pointer', display:'flex', alignItems:'center', gap:18, fontFamily:'Inter', boxShadow:'0 8px 30px rgba(22,45,32,0.05)' }}>
@@ -665,42 +719,49 @@ function LoginPage({ role, onLogin, onBack }: { role: Role; onLogin: (name: stri
   const [state, setState] = useState<LoginState>('idle')
   const [attempts, setAttempts] = useState(0)
   const [loading, setLoading] = useState(false)
+  const [contactOpen, setContactOpen] = useState(false)
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
-    if (attempts >= 3) { setState('locked'); return }
+    if (loading || state === 'locked') return
     setLoading(true)
-    setTimeout(() => {
-      setLoading(false)
-      const user = VALID_CREDENTIALS.find(u => u.email === email.toLowerCase().trim() && u.role === role)
-      if (!user) { setState('user-not-found'); setAttempts(a => a+1) }
-      else if (user.password !== password) {
-        const na = attempts + 1; setAttempts(na)
-        setState(na >= 3 ? 'locked' : 'wrong-password')
-      } else {
-        setState('success')
-        setTimeout(() => onLogin(user.name, user.role, user.email), 1000)
+    setState('idle')
+    try {
+      const response = await fetch('/api/auth/login', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        credentials: 'same-origin', body: JSON.stringify({ email, password, role }),
+      })
+      const body = await response.json().catch(() => ({}))
+      if (!response.ok) {
+        setAttempts(a => a + 1)
+        setState(response.status >= 500 ? 'unavailable' : (attempts + 1 >= 5 ? 'locked' : 'wrong-password'))
+        return
       }
-    }, 700)
+      setState('success')
+      window.setTimeout(() => onLogin(body.user.name, body.user.role, body.user.email), 350)
+    } catch {
+      setState('unavailable')
+    } finally { setLoading(false) }
   }
 
   const MSGS: Record<LoginState, { type: 'success'|'error'|'warning'|null; title: string; sub: string }> = {
     idle: { type:null, title:'', sub:'' },
     success: { type:'success', title:'¡Acceso exitoso!', sub:'Credenciales verificadas. Redirigiendo a tu panel...' },
-    'wrong-password': { type:'error', title:'Contraseña incorrecta', sub:`La contraseña no coincide. Te quedan ${3-attempts} intento${3-attempts===1?'':'s'}.` },
+    'wrong-password': { type:'error', title:'No se pudo iniciar sesión', sub:`Verifica tus credenciales. Intentos realizados: ${attempts} de 5.` },
     'user-not-found': { type:'error', title:'Usuario no encontrado', sub:'No existe ninguna cuenta con ese correo electrónico.' },
-    locked: { type:'warning', title:'Cuenta bloqueada temporalmente', sub:'Demasiados intentos fallidos. Inténtelo de nuevo en 15 minutos o contacta al administrador.' },
+    locked: { type:'warning', title:'Demasiados intentos', sub:'Se detuvo el acceso desde este formulario. Espera y contacta al administrador si necesitas ayuda.' },
+    unavailable: { type:'warning', title:'Autenticación no configurada', sub:'El acceso seguro del servidor aún no está configurado. No se permite iniciar sesión con cuentas de demostración en producción.' },
   }
   const msg = MSGS[state]
   const roleInfo = {
-    admin: { label:'Administrador', credential:'admin@footfisio.com / admin123' },
-    therapist: { label:'Terapeuta', credential:'e.ruiz@footfisio.com / elena123' },
-    receptionist: { label:'Recepción', credential:'c.lopez@footfisio.com / carmen123' },
+    admin: { label:'Administrador' },
+    therapist: { label:'Terapeuta' },
+    receptionist: { label:'Recepción' },
   }[role]
 
   return (
-    <div style={{ minHeight:'100vh', display:'flex', background:'linear-gradient(135deg, #162d20 0%, #1a3d2b 60%, #0d1f15 100%)' }}>
-      <div style={{ flex:1, display:'flex', flexDirection:'column', justifyContent:'center', padding:'60px', color:'white', position:'relative', overflow:'hidden' }}>
+    <div className="login-split" style={{ minHeight:'100vh', display:'flex', background:'linear-gradient(135deg, #162d20 0%, #1a3d2b 60%, #0d1f15 100%)' }}>
+      <div className="login-hero" style={{ flex:1, display:'flex', flexDirection:'column', justifyContent:'center', padding:'60px', color:'white', position:'relative', overflow:'hidden' }}>
         <div style={{ position:'absolute', inset:0, opacity:0.06, backgroundImage:'radial-gradient(circle at 20% 50%, #52b788 0%, transparent 55%), radial-gradient(circle at 80% 20%, #74c69d 0%, transparent 40%)' }}/>
         <div style={{ position:'relative' }}>
           <div style={{ display:'flex', alignItems:'center', gap:14, marginBottom:56 }}>
@@ -710,14 +771,14 @@ function LoginPage({ role, onLogin, onBack }: { role: Role; onLogin: (name: stri
               <div style={{ fontSize:11, color:'#74c69d', letterSpacing:'0.12em', textTransform:'uppercase', marginTop:1 }}>Gestión Clínica</div>
             </div>
           </div>
-          <h1 style={{ fontFamily:'Instrument Sans', fontSize:42, fontWeight:700, lineHeight:1.15, marginBottom:18, letterSpacing:'-1px' }}>
+          <h1 className="login-h1" style={{ fontFamily:'Instrument Sans', fontSize:42, fontWeight:700, lineHeight:1.15, marginBottom:18, letterSpacing:'-1px' }}>
             Cada paso cuenta<br /><span style={{ color:'#52b788' }}>en su recuperación.</span>
           </h1>
           <p style={{ fontSize:16, lineHeight:1.7, color:'#b7e4c7', maxWidth:380, margin:'0 0 56px' }}>
             Organiza tus citas, acompaña a tus pacientes y dedica más tiempo a lo que realmente importa.
           </p>
-          <div style={{ display:'flex', gap:48 }}>
-            {[{ n:'150+', l:'Pacientes activos' },{ n:'98%', l:'Satisfacción' },{ n:'12', l:'Especialistas' }].map(s => (
+          <div className="login-stats" style={{ display:'flex', gap:48 }}>
+            {[{ n:'24/7', l:'Acceso seguro' },{ n:'3', l:'Perfiles de acceso' },{ n:'1', l:'Panel integrado' }].map(s => (
               <div key={s.n}>
                 <div style={{ fontFamily:'Instrument Sans', fontSize:28, fontWeight:700, color:'#52b788' }}>{s.n}</div>
                 <div style={{ fontSize:13, color:'#74c69d', marginTop:2 }}>{s.l}</div>
@@ -726,13 +787,14 @@ function LoginPage({ role, onLogin, onBack }: { role: Role; onLogin: (name: stri
           </div>
         </div>
       </div>
-      <div style={{ width:'min(460px,100%)', display:'flex', alignItems:'center', justifyContent:'center', padding:'40px 32px', background:'#f0f4f1' }}>
+      <div className="login-form-side" style={{ width:'min(460px,100%)', display:'flex', alignItems:'center', justifyContent:'center', padding:'40px 32px', background:'#f0f4f1' }}>
         <div style={{ width:'100%', maxWidth:400 }}>
           <button onClick={onBack} style={{ display:'flex', alignItems:'center', gap:7, background:'none', border:'none', padding:0, marginBottom:26, color:'#6b8c78', cursor:'pointer', fontFamily:'Inter', fontSize:13, fontWeight:600 }}>
             <span style={{ display:'flex', transform:'rotate(180deg)' }}><Ic.Arrow /></span> Cambiar tipo de acceso
           </button>
           <h2 style={{ fontFamily:'Instrument Sans', fontSize:26, fontWeight:700, color:'#162d20', marginBottom:4, letterSpacing:'-0.5px' }}>Acceso de {roleInfo.label.toLowerCase()}</h2>
           <p style={{ fontSize:14, color:'#6b8c78', marginBottom:28 }}>Introduce tus credenciales para continuar</p>
+          <p style={{ fontSize:12, color:'#6b8c78', background:'#e8f5ee', borderRadius:8, padding:'10px 12px', margin:'0 0 16px' }}>Acceso protegido. Tus credenciales se verifican en el servidor.</p>
           {state !== 'idle' && (
             <div style={{ padding:'14px 16px', borderRadius:10, marginBottom:20, display:'flex', alignItems:'flex-start', gap:12, background: msg.type==='success'?'#d1fae5':msg.type==='error'?'#fee2e2':'#fef3c7', border:`1.5px solid ${msg.type==='success'?'#6ee7b7':msg.type==='error'?'#fca5a5':'#fde68a'}` }}>
               <div style={{ width:26, height:26, borderRadius:'50%', display:'flex', alignItems:'center', justifyContent:'center', flexShrink:0, background: msg.type==='success'?'#10b981':msg.type==='error'?'#ef4444':'#f59e0b', color:'white', marginTop:1 }}>
@@ -749,29 +811,61 @@ function LoginPage({ role, onLogin, onBack }: { role: Role; onLogin: (name: stri
               <label style={{ display:'block', fontSize:13, fontWeight:600, color:'#2d3748', marginBottom:6 }}>Correo electrónico</label>
               <div style={{ position:'relative' }}>
                 <div style={{ position:'absolute', left:12, top:'50%', transform:'translateY(-50%)', color:'#9ca3af' }}><Ic.Mail /></div>
-                <input type="email" value={email} onChange={e => setEmail(e.target.value)} placeholder="correo@footfisio.com" style={{ paddingLeft:40 }} disabled={state==='locked'||state==='success'} required />
+                <input type="email" value={email} onChange={e => setEmail(e.target.value)} placeholder="correo@footfisio.com" style={{ paddingLeft:40 }} disabled={state==='locked'||state==='success'||loading} autoComplete="username" required />
               </div>
             </div>
             <div>
               <label style={{ display:'block', fontSize:13, fontWeight:600, color:'#2d3748', marginBottom:6 }}>Contraseña</label>
               <div style={{ position:'relative' }}>
                 <div style={{ position:'absolute', left:12, top:'50%', transform:'translateY(-50%)', color:'#9ca3af' }}><Ic.Lock /></div>
-                <input type={showPw?'text':'password'} value={password} onChange={e => setPassword(e.target.value)} placeholder="••••••••" style={{ paddingLeft:40, paddingRight:44 }} disabled={state==='locked'||state==='success'} required />
+                <input type={showPw?'text':'password'} value={password} onChange={e => setPassword(e.target.value)} placeholder="••••••••" style={{ paddingLeft:40, paddingRight:44 }} disabled={state==='locked'||state==='success'||loading} autoComplete="current-password" required />
                 <button type="button" onClick={() => setShowPw(p=>!p)} style={{ position:'absolute', right:12, top:'50%', transform:'translateY(-50%)', background:'none', border:'none', cursor:'pointer', color:'#9ca3af', padding:0 }}>
                   {showPw ? <Ic.EyeOff /> : <Ic.Eye />}
                 </button>
               </div>
             </div>
-            <div style={{ fontSize:12, color:'#6b8c78', background:'#e8f0eb', borderRadius:8, padding:'10px 14px', lineHeight:1.7 }}>
-              <strong>Credenciales de {roleInfo.label.toLowerCase()}:</strong><br />{roleInfo.credential}
-            </div>
-            <button type="submit" className="btn-primary" disabled={loading||state==='locked'||state==='success'} style={{ padding:'13px', fontSize:15, fontWeight:600, opacity:loading?0.7:1 }}>
+              <button type="submit" className="btn-primary" disabled={loading||state==='locked'||state==='success'} style={{ padding:'13px', fontSize:15, fontWeight:600, opacity:loading?0.7:1 }}>
               {loading ? 'Verificando...' : state==='success' ? '¡Acceso concedido!' : 'Entrar'}
             </button>
           </form>
           <p style={{ textAlign:'center', marginTop:24, fontSize:13, color:'#6b8c78' }}>
-            ¿Problemas? <span style={{ color:'#2d6a4f', cursor:'pointer', fontWeight:500 }}>Contacta al administrador</span>
+            ¿Problemas? <button
+              type="button"
+              onClick={() => setContactOpen(true)}
+              style={{ background:'none', border:'none', padding:0, color:'#2d6a4f', cursor:'pointer', fontWeight:600, fontFamily:'inherit', fontSize:'inherit' }}
+            >
+              Contacta al administrador
+            </button>
           </p>
+
+          {contactOpen && (
+            <Modal title="Contactar al administrador" onClose={() => setContactOpen(false)}>
+              <p style={{ color:'#6b8c78', fontSize:14, lineHeight:1.6, margin:'0 0 18px' }}>
+                Si tienes problemas para ingresar o necesitas ayuda con tu cuenta, comunícate con el administrador de FootFisio.
+              </p>
+              <div style={{ padding:14, background:'#e8f5ee', borderRadius:10, marginBottom:12 }}>
+                <div style={{ fontSize:12, color:'#6b8c78', marginBottom:4 }}>Correo de soporte</div>
+                <strong style={{ color:'#162d20' }}>admin@footfisio.com</strong>
+                <a href="mailto:admin@footfisio.com?subject=Ayuda%20con%20el%20acceso%20a%20FootFisio"
+                  style={{ display:'block', marginTop:10, color:'#2d6a4f', fontWeight:600, textDecoration:'none' }}>
+                  Enviar correo de ayuda ↗
+                </a>
+              </div>
+              <div style={{ padding:14, background:'#e8f5ee', borderRadius:10, marginBottom:20 }}>
+                <div style={{ fontSize:12, color:'#6b8c78', marginBottom:4 }}>Teléfono</div>
+                <strong style={{ color:'#162d20' }}>+51 944 400 500</strong>
+                <a href="tel:+51944400500"
+                  style={{ display:'block', marginTop:10, color:'#2d6a4f', fontWeight:600, textDecoration:'none' }}>
+                  Llamar al administrador ↗
+                </a>
+              </div>
+              <div style={{ display:'flex', justifyContent:'flex-end' }}>
+                <button className="btn-primary" onClick={() => setContactOpen(false)} style={{ padding:'10px 20px' }}>
+                  Cerrar
+                </button>
+              </div>
+            </Modal>
+          )}
         </div>
       </div>
     </div>
@@ -783,7 +877,7 @@ const MAX_LOCK_ATTEMPTS = 3
 const INACTIVITY_LOCK_MS = 10 * 60 * 1000 // 10 minutos
 
 function LockScreen({ userName, userEmail, userRole, onUnlock, onLogout }: { userName: string; userEmail: string; userRole: Role; onUnlock: () => void; onLogout: () => void }) {
-  const [email, setEmail] = useState('')
+  const [email, setEmail] = useState(userEmail)
   const [password, setPassword] = useState('')
   const [showPw, setShowPw] = useState(false)
   const [error, setError] = useState('')
@@ -791,20 +885,17 @@ function LockScreen({ userName, userEmail, userRole, onUnlock, onLogout }: { use
   const [loading, setLoading] = useState(false)
   const roleLabel = { admin: 'Administrador', therapist: 'Terapeuta', receptionist: 'Recepción' }[userRole]
 
-  const handleSubmit = (e: React.FormEvent) => {
-    e.preventDefault()
-    setLoading(true)
-    setTimeout(() => {
-      setLoading(false)
-      const user = VALID_CREDENTIALS.find(u => u.email === email.toLowerCase().trim())
-      // Solo se desbloquea con las credenciales de la persona que bloqueó la sesión
-      if (user && user.email === userEmail && user.password === password) { onUnlock(); return }
-      const na = attempts + 1
-      setAttempts(na)
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault(); setLoading(true); setError('')
+    try {
+      const response = await fetch('/api/auth/login', { method:'POST', headers:{'Content-Type':'application/json'}, credentials:'same-origin', body:JSON.stringify({ email, password, role:userRole }) })
+      const body = await response.json().catch(() => ({}))
+      if (response.ok && body.user?.email === userEmail) { onUnlock(); return }
+      const na = attempts + 1; setAttempts(na)
       if (na >= MAX_LOCK_ATTEMPTS) { onLogout(); return }
-      setError(`Usuario o contraseña incorrectos. Te quedan ${MAX_LOCK_ATTEMPTS - na} intento${MAX_LOCK_ATTEMPTS - na === 1 ? '' : 's'}.`)
-      setPassword('')
-    }, 500)
+      setError(`Credenciales incorrectas. Te quedan ${MAX_LOCK_ATTEMPTS - na} intentos.`); setPassword('')
+    } catch { setError('No se pudo contactar con el servidor. Inténtalo nuevamente.') }
+    finally { setLoading(false) }
   }
 
   return (
@@ -821,7 +912,7 @@ function LockScreen({ userName, userEmail, userRole, onUnlock, onLogout }: { use
             <label style={{ display:'block', fontSize:13, fontWeight:600, color:'#2d3748', marginBottom:6 }}>Correo electrónico</label>
             <div style={{ position:'relative' }}>
               <div style={{ position:'absolute', left:12, top:'50%', transform:'translateY(-50%)', color:'#9ca3af' }}><Ic.Mail /></div>
-              <input type="email" value={email} onChange={e => setEmail(e.target.value)} placeholder="correo@footfisio.com" style={{ paddingLeft:40 }} autoComplete="off" autoFocus required />
+              <input type="email" value={email} readOnly placeholder="correo@footfisio.com" style={{ paddingLeft:40, opacity:0.8 }} autoComplete="username" autoFocus required />
             </div>
           </div>
           <div>
@@ -847,7 +938,7 @@ function LockScreen({ userName, userEmail, userRole, onUnlock, onLogout }: { use
 }
 
 // ─── Sitio público de la clínica ────────────────────────────────────────────
-function LandingPage({ onBook, onStaff }: { onBook: () => void; onStaff: () => void }) {
+function LandingPage({ onBook, onStaff, onRole }: { onBook: () => void; onStaff: () => void; onRole: (role: Role) => void }) {
   const services = [
     { n:'Fisioterapia traumatológica', d:'Acompañamiento en lesiones musculares, articulares y recuperación postoperatoria.', img:'https://images.unsplash.com/photo-1576091160399-112ba8d25d1d?w=900&auto=format&fit=crop' },
     { n:'Rehabilitación deportiva', d:'Recuperación progresiva para volver a entrenar y practicar deporte con seguridad.', img:'https://images.unsplash.com/photo-1538805060514-97d9cc17730c?w=900&auto=format&fit=crop' },
@@ -855,57 +946,150 @@ function LandingPage({ onBook, onStaff }: { onBook: () => void; onStaff: () => v
     { n:'Reeducación postural', d:'Trabajo de movilidad, control corporal y hábitos para mejorar la función diaria.', img:'https://images.unsplash.com/photo-1518611012118-696072aa579a?w=900&auto=format&fit=crop' },
   ]
   const [menu,setMenu] = useState(false)
+  const [publicSpecialists,setPublicSpecialists] = useState<{name:string;specialty:string}[]>([])
+  useEffect(() => {
+    let active = true
+    fetch('/api/public/specialists').then(response => response.ok ? response.json() : Promise.reject()).then(body => { if (active && Array.isArray(body.data)) setPublicSpecialists(body.data) }).catch(() => {})
+    return () => { active = false }
+  }, [])
+  const staffRoles: { role: Role; label: string }[] = [{ role:'receptionist', label:'Recepcionista' }, { role:'therapist', label:'Terapeuta' }, { role:'admin', label:'Administrador' }]
   return <div className="public-site">
+    <div className="role-bar">
+      <div className="role-bar-inner">
+        <button className="role-patient" onClick={onBook}><Ic.Calendar /> Soy paciente <small>Pide tu cita, sin iniciar sesión</small></button>
+        <nav className="role-staff" aria-label="Acceso del personal de la clínica">
+          <span>Personal de la clínica</span>
+          {staffRoles.map(item => <button key={item.role} onClick={() => onRole(item.role)}>{item.label}</button>)}
+        </nav>
+      </div>
+    </div>
     <header className="public-header"><a className="brand" href="#inicio"><PulseLogo/><span>foot<span>fisio</span><small>CLÍNICA DE FISIOTERAPIA</small></span></a>
       <button className="mobile-menu" onClick={()=>setMenu(v=>!v)} aria-label="Abrir menú">☰</button>
-      <nav className={menu?'open':''}><a href="#servicios" onClick={()=>setMenu(false)}>Servicios</a><a href="#nosotros" onClick={()=>setMenu(false)}>Nosotros</a><a href="#equipo" onClick={()=>setMenu(false)}>Especialistas</a><a href="#contacto" onClick={()=>setMenu(false)}>Contacto</a><button className="btn-secondary" onClick={onStaff}>Acceso del personal</button><button className="btn-primary" onClick={onBook}>Reservar cita</button></nav>
+      <nav className={menu?'open':''}><a href="#servicios" onClick={()=>setMenu(false)}>Servicios</a><a href="#nosotros" onClick={()=>setMenu(false)}>Nosotros</a><a href="#equipo" onClick={()=>setMenu(false)}>Especialistas</a><a href="#contacto" onClick={()=>setMenu(false)}>Contacto</a><button className="btn-primary" onClick={onBook}>Reservar cita</button></nav>
     </header>
     <section id="inicio" className="hero-public"><div className="hero-copy"><span className="eyebrow">MOVIMIENTO · BIENESTAR · RECUPERACIÓN</span><h1>Vuelve a moverte.<br/><em>Vuelve a sentirte bien.</em></h1><p>En FootFisio te acompañamos con atención fisioterapéutica personalizada, objetivos claros y un plan de recuperación adaptado a ti.</p><div className="hero-actions"><button className="btn-primary" onClick={onBook}>Reserva tu valoración <Ic.Arrow/></button><a href="#servicios">Conoce nuestros servicios</a></div><div className="hero-trust"><span>✓ Atención personalizada</span><span>✓ Plan según tu valoración</span><span>✓ Seguimiento de evolución</span></div></div><div className="hero-photo"><img src="https://images.unsplash.com/photo-1576091160550-2173dba999ef?w=1200&auto=format&fit=crop" alt="Atención de fisioterapia en clínica"/><div className="photo-note"><strong>Tu recuperación importa</strong><span>Un paso a la vez, contigo en cada etapa.</span></div></div></section>
     <section className="intro-strip"><div><strong>Atención centrada en la persona</strong><span>Escuchamos tus necesidades y construimos contigo el camino de recuperación.</span></div><div><strong>Objetivos claros</strong><span>Seguimiento de avances y adaptación del tratamiento.</span></div><div><strong>Movimiento con confianza</strong><span>Educación y ejercicio terapéutico para tu día a día.</span></div></section>
     <section id="servicios" className="public-section"><div className="section-heading"><span className="eyebrow">NUESTROS SERVICIOS</span><h2>Tratamientos pensados para <em>tu bienestar</em></h2><p>Conoce algunas de las áreas de atención. El tratamiento adecuado se determina después de una evaluación profesional.</p></div><div className="service-grid">{services.map((x)=><article className="service-card" key={x.n}><img src={x.img} alt=""/><div><h3>{x.n}</h3><p>{x.d}</p><button onClick={onBook}>Solicitar valoración <Ic.Arrow/></button></div></article>)}</div></section>
     <section id="nosotros" className="about-section"><div className="about-image"><img src="https://images.unsplash.com/photo-1581056771107-24ca5f033842?w=1000&auto=format&fit=crop" alt="Espacio de atención terapéutica"/></div><div><span className="eyebrow">SOBRE FOOTFISIO</span><h2>Tu proceso, acompañado con <em>cercanía y profesionalismo.</em></h2><p>Creemos que cada persona necesita una atención diferente. Por eso, el proceso comienza escuchándote y conociendo tus objetivos, para luego plantear un plan terapéutico acorde con tu evaluación.</p><ul><li>Valoración individual antes de iniciar el tratamiento.</li><li>Objetivos y recomendaciones explicados con claridad.</li><li>Revisión de la evolución durante las sesiones.</li></ul><button className="btn-primary" onClick={onBook}>Agenda una valoración</button></div></section>
-    <section id="equipo" className="public-section team-section"><div className="section-heading"><span className="eyebrow">NUESTRO EQUIPO</span><h2>Profesionales que te <em>acompañan</em></h2><p>Conoce al equipo de atención de FootFisio. Los perfiles y horarios definitivos se administran desde el sistema interno.</p></div><div className="team-grid"><article><div className="team-avatar">ER</div><h3>Dra. Elena Ruiz</h3><span>Fisioterapeuta</span><p>Atención en rehabilitación y fisioterapia general.</p></article><article><div className="team-avatar blue">DO</div><h3>Dr. Daniel Ortega</h3><span>Fisioterapeuta</span><p>Atención en fisioterapia deportiva y terapia física.</p></article></div></section>
+    <section id="equipo" className="public-section team-section"><div className="section-heading"><span className="eyebrow">NUESTRO EQUIPO</span><h2>Profesionales que te <em>acompañan</em></h2><p>Conoce al equipo de atención de FootFisio. Los perfiles y horarios definitivos se administran desde el sistema interno.</p></div><div className="team-grid">{publicSpecialists.length ? publicSpecialists.map((person,index)=><article key={person.name}><div className={index%2?'team-avatar blue':'team-avatar'}>{getInitials(person.name)}</div><h3>{person.name}</h3><span>Fisioterapeuta</span><p>{person.specialty || 'Atención fisioterapéutica personalizada.'}</p></article>) : <p>El equipo profesional se mostrará aquí cuando se configuren los especialistas activos de la clínica.</p>}</div></section>
     <section className="cta-public"><div><span className="eyebrow">EMPIEZA HOY</span><h2>Da el primer paso hacia tu recuperación.</h2><p>Solicita una valoración y nuestro equipo se pondrá en contacto contigo para coordinar tu atención.</p></div><button onClick={onBook}>Solicitar una cita <Ic.Arrow/></button></section>
-    <footer id="contacto" className="public-footer"><div className="footer-brand"><a className="brand" href="#inicio"><PulseLogo/><span>foot<span>fisio</span><small>CLÍNICA DE FISIOTERAPIA</small></span></a><p>Atención fisioterapéutica y rehabilitación centrada en cada persona.</p></div><div><h4>Explora</h4><a href="#servicios">Servicios</a><a href="#nosotros">Nosotros</a><a href="#equipo">Especialistas</a></div><div><h4>Contacto</h4><span>Teléfono: configurar número de la clínica</span><span>Correo: configurar correo de contacto</span><span>Dirección: configurar dirección de la clínica</span></div><div><h4>Atención</h4><span>Los horarios se confirman al solicitar la cita.</span><button className="footer-link" onClick={onBook}>Reservar una cita</button><button className="footer-link" onClick={onStaff}>Acceso del personal</button></div><div className="copyright">© {new Date().getFullYear()} FootFisio. Información de demostración: completa los datos reales de contacto antes de publicar.</div></footer>
+    <footer id="contacto" className="public-footer"><div className="footer-brand"><a className="brand" href="#inicio"><PulseLogo/><span>foot<span>fisio</span><small>CLÍNICA DE FISIOTERAPIA</small></span></a><p>Atención fisioterapéutica y rehabilitación centrada en cada persona.</p></div><div><h4>Explora</h4><a href="#servicios">Servicios</a><a href="#nosotros">Nosotros</a><a href="#equipo">Especialistas</a></div><div><h4>Contacto</h4><span>Teléfono: +51 903 441 913</span><span>Correo: configurar correo de contacto</span><span>Dirección: Ca. Schell 381, Miraflores 15046</span></div><div><h4>Atención</h4><span>Los horarios se confirman al solicitar la cita.</span><button className="footer-link" onClick={onBook}>Reservar una cita</button><button className="footer-link" onClick={onStaff}>Acceso del personal</button></div><div className="copyright">© {new Date().getFullYear()} FootFisio. Información de demostración: completa los datos reales de contacto antes de publicar.</div></footer>
   </div>
 }
 
 // ─── Public booking ────────────────────────────────────────────────────────
 
-function PublicBooking({ onBack, onBook, existingAppointments }: { onBack: () => void; onBook: (appointment: Appointment) => void; existingAppointments: Appointment[] }) {
-  const today = new Date().toISOString().slice(0, 10)
-  const [sent, setSent] = useState(false)
+const CLINIC_PHONE = '+51 903 441 913'
+const CLINIC_TEL = 'tel:+51903441913'
+const CLINIC_WHATSAPP = 'https://wa.me/51903441913'
+type Slot = { time: string; available: boolean }
+type BookingResult = { emailSent: boolean; appointmentId?: number; specialist?: string }
+const limaToday = () => new Date(Date.now() - 5 * 3600 * 1000).toISOString().slice(0, 10)
+const isSunday = (date: string) => new Date(`${date}T12:00:00-05:00`).getUTCDay() === 0
+const icsEscape = (text: string) => text.replace(/[\\;,]/g, m => `\\${m}`)
+function downloadCalendar(date: string, time: string, specialist: string, treatment: string) {
+  const start = new Date(`${date}T${time}:00-05:00`)
+  const end = new Date(start.getTime() + 50 * 60 * 1000)
+  const stamp = (d: Date) => d.toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '')
+  const lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//FootFisio//Solicitud de cita//ES', 'BEGIN:VEVENT',
+    `UID:${stamp(start)}-${Math.random().toString(36).slice(2)}@footfisio`, `DTSTAMP:${stamp(new Date())}`, `DTSTART:${stamp(start)}`, `DTEND:${stamp(end)}`,
+    `SUMMARY:${icsEscape('Cita en FootFisio (pendiente de confirmar)')}`, `DESCRIPTION:${icsEscape(`${treatment}${specialist ? ` con ${specialist}` : ''}. Recepción te confirmará la cita.`)}`,
+    'LOCATION:Ca. Schell 381\\, Miraflores', 'END:VEVENT', 'END:VCALENDAR']
+  const url = URL.createObjectURL(new Blob([lines.join('\r\n')], { type: 'text/calendar;charset=utf-8' }))
+  const link = document.createElement('a'); link.href = url; link.download = 'cita-footfisio.ics'; link.click()
+  setTimeout(() => URL.revokeObjectURL(url), 1000)
+}
+
+function PublicBooking({ onBack, onBook }: { onBack: () => void; onBook: (appointment: Appointment) => Promise<BookingResult> }) {
+  const today = limaToday()
+  const [result, setResult] = useState<BookingResult | null>(null)
   const [form, setForm] = useState({
-    patient:'', email:'', phone:'', date:today, time:'09:00',
-    treatment:'Valoración inicial', doctor:'Dra. Elena Ruiz',
+    patient:'', phone:'', email:'', dni:'', treatment:'Valoración inicial', doctor:'', date:today, time:'',
   })
-  const set = (key: string, value: string) => setForm(current => ({ ...current, [key]: value }))
+  const [privacyAccepted,setPrivacyAccepted] = useState(false)
+  const [touched,setTouched] = useState<Record<string, boolean>>({})
+  const [submitted,setSubmitted] = useState(false)
+  const [specialists,setSpecialists] = useState<string[]>([])
+  const [specialistsLoading,setSpecialistsLoading] = useState(true)
+  const [askDni,setAskDni] = useState(false)
+  const [slots,setSlots] = useState<Slot[]>([])
+  const [slotsLoading,setSlotsLoading] = useState(false)
+  const [slotsError,setSlotsError] = useState('')
+  const [slotsVersion,setSlotsVersion] = useState(0)
   const [error,setError] = useState('')
-  const submit = (event: React.FormEvent) => {
+  const [submitting,setSubmitting] = useState(false)
+  useEffect(() => {
+    let active = true
+    fetch('/api/public/specialists').then(async response => {
+      const body = await response.json().catch(() => ({}))
+      if (!response.ok) throw new Error(body.error || 'No se pudieron cargar los especialistas.')
+      return body
+    }).then(body => {
+      if (!active) return
+      setSpecialists(Array.isArray(body.data) ? body.data.map((item: { name: string }) => item.name).filter(Boolean) : [])
+      setAskDni(body.askDni === true)
+    }).catch(() => { if (active) setError('No se pudo cargar el equipo profesional. Inténtalo más tarde o llámanos.') })
+      .finally(() => { if (active) setSpecialistsLoading(false) })
+    return () => { active = false }
+  }, [])
+  // Horas libres según fecha y especialista ("sin preferencia" = cualquiera con hueco).
+  useEffect(() => {
+    if (!form.date || form.date < today || isSunday(form.date)) { setSlots([]); setSlotsError(''); return }
+    let active = true
+    setSlotsLoading(true); setSlotsError('')
+    fetch(`/api/public/availability?date=${encodeURIComponent(form.date)}&specialist=${encodeURIComponent(form.doctor)}`).then(async response => {
+      const body = await response.json().catch(() => ({}))
+      if (!response.ok) throw new Error(body.error || 'No se pudo consultar la disponibilidad.')
+      return Array.isArray(body.data) ? body.data as Slot[] : []
+    }).then(list => {
+      if (!active) return
+      setSlots(list)
+      setForm(current => list.some(slot => slot.time === current.time && slot.available) ? current : { ...current, time:'' })
+    }).catch(cause => { if (active) { setSlots([]); setSlotsError(cause instanceof Error ? cause.message : 'No se pudo consultar la disponibilidad.') } })
+      .finally(() => { if (active) setSlotsLoading(false) })
+    return () => { active = false }
+  }, [form.date, form.doctor, slotsVersion, today])
+  const set = (key: string, value: string) => setForm(current => ({ ...current, [key]: value }))
+  const touch = (key: string) => setTouched(current => ({ ...current, [key]: true }))
+  const errors: Record<string, string> = {}
+  if (form.patient.trim().split(/\s+/).filter(Boolean).length < 2) errors.patient = 'Escribe tu nombre y apellidos.'
+  if (!/^9\d{8}$/.test(form.phone)) errors.phone = form.phone.length === 9 ? 'El celular debe empezar con 9.' : 'Ingresa tu celular de 9 dígitos.'
+  if (form.email.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email.trim())) errors.email = 'Revisa el correo o déjalo en blanco.'
+  if (askDni && form.dni && !/^\d{8}$/.test(form.dni)) errors.dni = 'El DNI tiene 8 dígitos.'
+  if (!form.date) errors.date = 'Elige una fecha.'
+  else if (form.date < today) errors.date = 'Elige hoy o una fecha futura.'
+  else if (isSunday(form.date)) errors.date = 'No atendemos los domingos. Elige otro día.'
+  if (!form.time) errors.time = 'Elige una hora disponible.'
+  if (!privacyAccepted) errors.privacy = 'Debes aceptar para poder enviar la solicitud.'
+  const show = (key: string) => (touched[key] || submitted) ? errors[key] : undefined
+  const invalid = (key: string) => show(key) ? { borderColor:'#dc2626' } : undefined
+  const submit = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault()
-    const conflict = existingAppointments.some(a => a.date === form.date && a.doctor === form.doctor && a.time === form.time && a.status !== 'Cancelada')
-    if (conflict) { setError('Ese horario ya tiene una cita solicitada o confirmada. Elige otra hora.'); return }
-    setError('')
+    setError(''); setSubmitted(true)
+    const first = ['patient','phone','email','dni','date','time','privacy'].find(key => errors[key])
+    if (first) { document.getElementById(`bk-${first}`)?.focus(); document.getElementById(`bk-${first}`)?.scrollIntoView({ block:'center', behavior:'smooth' }); return }
+    setSubmitting(true)
     const id = ++nextId
-    onBook({
-      id,
-      date:form.date,
-      time:form.time,
-      duration:'50 min',
-      patient:form.patient,
-      email:form.email,
-      phone:form.phone,
-      initials:getInitials(form.patient),
-      color:AVATAR_COLORS[id % AVATAR_COLORS.length],
-      treatment:form.treatment,
-      doctor:form.doctor,
-      status:'En espera',
-    })
-    setSent(true)
+    const website = (event.currentTarget.elements.namedItem('website') as HTMLInputElement | null)?.value || ''
+    try {
+      const outcome = await onBook({
+        id, date:form.date, time:form.time, duration:'50 min', patient:form.patient.trim(),
+        email:form.email.trim(), phone:formatoCelular(form.phone), initials:getInitials(form.patient),
+        color:AVATAR_COLORS[id % AVATAR_COLORS.length], treatment:form.treatment,
+        doctor:form.doctor, status:'En espera', privacyAccepted, website, dni:form.dni,
+      })
+      setResult(outcome)
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'No se pudo enviar la solicitud. Inténtalo nuevamente.')
+      setSlotsVersion(v => v + 1) // por si el horario se ocupó mientras llenabas el formulario
+    } finally { setSubmitting(false) }
   }
+  const noSpecialists = !specialistsLoading && specialists.length === 0
+  const sent = result !== null
+  const assigned = result?.specialist || form.doctor
 
   return (
-    <div style={{ minHeight:'100vh', background:'#f0f4f1', display:'grid', gridTemplateColumns:'minmax(300px, 0.9fr) minmax(480px, 1.1fr)' }}>
+    <div className="booking-split" style={{ minHeight:'100vh', background:'#f0f4f1', display:'grid', gridTemplateColumns:'minmax(300px, 0.9fr) minmax(480px, 1.1fr)' }}>
       <div style={{ background:'linear-gradient(145deg, #162d20 0%, #24563e 100%)', color:'white', padding:'48px clamp(32px, 6vw, 80px)', display:'flex', flexDirection:'column', justifyContent:'space-between', position:'relative', overflow:'hidden' }}>
         <div style={{ position:'absolute', width:360, height:360, borderRadius:'50%', background:'rgba(82,183,136,0.12)', right:-120, bottom:-100 }} />
         <div style={{ position:'relative' }}>
@@ -918,11 +1102,11 @@ function PublicBooking({ onBack, onBook, existingAppointments }: { onBack: () =>
           </div>
         </div>
         <div style={{ position:'relative', maxWidth:440 }}>
-          <div style={{ fontSize:11, color:'#74c69d', letterSpacing:'0.14em', textTransform:'uppercase', fontWeight:700, marginBottom:16 }}>Reserva online</div>
-          <h1 style={{ fontSize:40, lineHeight:1.12, letterSpacing:'-1px', margin:'0 0 18px' }}>Tu recuperación puede empezar hoy.</h1>
+          <div style={{ fontSize:11, color:'#74c69d', letterSpacing:'0.14em', textTransform:'uppercase', fontWeight:700, marginBottom:16 }}>Solicitud de cita online</div>
+          <h1 className="booking-h1" style={{ fontSize:40, lineHeight:1.12, letterSpacing:'-1px', margin:'0 0 18px' }}>Tu recuperación puede empezar hoy.</h1>
           <p style={{ color:'#b7e4c7', lineHeight:1.7, margin:0 }}>Elige el horario que mejor te venga. Nuestro equipo revisará la solicitud y te confirmará la cita.</p>
           <div style={{ display:'grid', gap:12, marginTop:32 }}>
-            {['Sin registro ni contraseña','Confirmación por correo o teléfono','Atención personalizada de 50 minutos'].map(item => (
+            {['Sin registro ni contraseña','Confirmación por teléfono, y por correo si lo indicas','Atención personalizada de 50 minutos'].map(item => (
               <div key={item} style={{ display:'flex', alignItems:'center', gap:10, color:'#d8f3dc', fontSize:14 }}>
                 <span style={{ width:24, height:24, borderRadius:'50%', background:'rgba(82,183,136,0.18)', color:'#74c69d', display:'flex', alignItems:'center', justifyContent:'center' }}><Ic.Check /></span>
                 {item}
@@ -931,62 +1115,110 @@ function PublicBooking({ onBack, onBook, existingAppointments }: { onBack: () =>
           </div>
         </div>
         <button onClick={onBack} style={{ position:'relative', width:'fit-content', display:'flex', alignItems:'center', gap:8, border:'none', background:'none', color:'#b7e4c7', padding:0, cursor:'pointer', fontFamily:'Inter', fontWeight:600 }}>
-          <span style={{ transform:'rotate(180deg)', display:'flex' }}><Ic.Arrow /></span> Volver al acceso del equipo
+          <span style={{ transform:'rotate(180deg)', display:'flex' }}><Ic.Arrow /></span> Volver a FootFisio
         </button>
       </div>
-      <div style={{ padding:'48px clamp(32px, 7vw, 96px)', display:'flex', alignItems:'center' }}>
+      <div className="booking-form-side" style={{ padding:'48px clamp(32px, 7vw, 96px)', display:'flex', alignItems:'center' }}>
         <div style={{ width:'100%', maxWidth:620, margin:'0 auto' }}>
           {!sent ? (
             <>
               <div style={{ marginBottom:28 }}>
                 <h2 style={{ fontSize:28, color:'#162d20', margin:'0 0 6px' }}>Solicita tu cita</h2>
-                <p style={{ color:'#6b8c78', fontSize:14, margin:0 }}>Completa tus datos y selecciona una fecha disponible.</p>
+                <p style={{ color:'#4f6b5b', fontSize:14, margin:0 }}>Cuéntanos quién eres y elige entre las horas disponibles.</p>
               </div>
-              <form onSubmit={submit} style={{ background:'white', border:'1px solid #e2ebe5', borderRadius:18, padding:28, boxShadow:'0 18px 50px rgba(22,45,32,0.08)', display:'flex', flexDirection:'column', gap:18 }}>
-                <FormField label="Nombre y apellidos">
-                  <input type="text" value={form.patient} onChange={e => set('patient', e.target.value)} placeholder="Ej. Laura Sánchez" required />
+              <form className="booking-form" onSubmit={submit} noValidate style={{ background:'white', border:'1px solid #e2ebe5', borderRadius:18, padding:28, boxShadow:'0 18px 50px rgba(22,45,32,0.08)', display:'flex', flexDirection:'column', gap:18 }}>
+                <input type="text" name="website" tabIndex={-1} autoComplete="off" aria-hidden="true" style={{ position:'absolute', left:'-10000px', width:1, height:1 }} />
+                <FormField label="Nombre y apellidos" htmlFor="bk-patient" error={show('patient')} errorId="bk-patient-err">
+                  <input id="bk-patient" name="name" autoComplete="name" type="text" value={form.patient} onChange={e => set('patient', e.target.value)} onBlur={() => touch('patient')} placeholder="Ej. Laura Sánchez" aria-invalid={!!show('patient')} aria-describedby={show('patient') ? 'bk-patient-err' : undefined} style={invalid('patient')} />
                 </FormField>
                 <FormRow>
-                  <FormField label="Correo electrónico">
-                    <input type="email" value={form.email} onChange={e => set('email', e.target.value)} placeholder="tu@correo.com" required />
+                  <FormField label="Celular" htmlFor="bk-phone" error={show('phone')} errorId="bk-phone-err">
+                    <PhoneInput id="bk-phone" value={form.phone} onChange={v => set('phone', v)} onBlur={() => touch('phone')} invalid={!!show('phone')} quiet />
                   </FormField>
-                  <FormField label="Teléfono">
-                    <input type="text" value={form.phone} onChange={e => set('phone', e.target.value)} placeholder="+34 600 000 000" required />
-                  </FormField>
-                </FormRow>
-                <FormRow>
-                  <FormField label="Fecha preferida">
-                    <input type="date" min={today} value={form.date} onChange={e => set('date', e.target.value)} required />
-                  </FormField>
-                  <FormField label="Hora preferida">
-                    <select value={form.time} onChange={e => set('time', e.target.value)}>
-                      {['09:00','10:30','11:45','14:00','15:30','17:00'].map(time => <option key={time}>{time}</option>)}
-                    </select>
+                  <FormField label="Correo electrónico (opcional)" htmlFor="bk-email" error={show('email')} errorId="bk-email-err">
+                    <input id="bk-email" name="email" autoComplete="email" type="email" value={form.email} onChange={e => set('email', e.target.value)} onBlur={() => touch('email')} placeholder="tu@correo.com" aria-invalid={!!show('email')} style={invalid('email')} />
+                    {!show('email') && <span style={{ display:'block', marginTop:6, color:'#4f6b5b', fontSize:12 }}>Si lo escribes, te enviaremos un correo con los datos de tu solicitud.</span>}
                   </FormField>
                 </FormRow>
-                <FormField label="Motivo de la consulta">
-                  <select value={form.treatment} onChange={e => set('treatment', e.target.value)}>
+                {askDni && (
+                  <FormField label="DNI (opcional)" htmlFor="bk-dni" error={show('dni')} errorId="bk-dni-err">
+                    <input id="bk-dni" name="dni" type="text" inputMode="numeric" autoComplete="off" maxLength={8} value={form.dni} onChange={e => set('dni', e.target.value.replace(/\D/g, '').slice(0, 8))} onBlur={() => touch('dni')} placeholder="8 dígitos" aria-invalid={!!show('dni')} style={invalid('dni')} />
+                    <span style={{ display:'block', marginTop:6, color:'#4f6b5b', fontSize:12 }}>Nos ayuda a encontrar tu ficha si ya te atendiste con nosotros. Si prefieres, puedes darlo en recepción.</span>
+                  </FormField>
+                )}
+                <FormField label="Motivo de la consulta" htmlFor="bk-treatment">
+                  <select id="bk-treatment" value={form.treatment} onChange={e => set('treatment', e.target.value)}>
                     {['Valoración inicial','Fisioterapia general','Fisioterapia deportiva','Rehabilitación','Terapia manual'].map(item => <option key={item}>{item}</option>)}
                   </select>
                 </FormField>
-                <FormField label="Terapeuta">
-                  <select value={form.doctor} onChange={e => set('doctor', e.target.value)}>
-                    {['Dra. Elena Ruiz','Dr. Daniel Ortega'].map(doctor => <option key={doctor}>{doctor}</option>)}
+                <FormField label="Especialista" htmlFor="bk-doctor">
+                  <select id="bk-doctor" value={form.doctor} onChange={e => set('doctor', e.target.value)} disabled={specialistsLoading || noSpecialists}>
+                    <option value="">{specialistsLoading ? 'Cargando especialistas…' : 'Sin preferencia (el primero disponible)'}</option>
+                    {specialists.map(doctor => <option key={doctor} value={doctor}>{doctor}</option>)}
                   </select>
+                  {noSpecialists && <span style={{ display:'block', marginTop:6, color:'#b91c1c', fontSize:12 }}>La clínica todavía no tiene especialistas activos configurados.</span>}
                 </FormField>
-                {error && <p role="alert" style={{color:'#b91c1c',background:'#fee2e2',padding:12,borderRadius:8,margin:0,fontSize:13}}>{error}</p>}
-                <button type="submit" className="btn-primary" style={{ padding:'13px', fontSize:15, display:'flex', alignItems:'center', justifyContent:'center', gap:8 }}>
-                  Solicitar cita <Ic.Arrow />
+                <FormField label="Fecha preferida" htmlFor="bk-date" error={show('date')} errorId="bk-date-err">
+                  <input id="bk-date" type="date" min={today} value={form.date} onChange={e => { set('date', e.target.value); touch('date') }} aria-invalid={!!show('date')} style={invalid('date')} />
+                </FormField>
+                <div>
+                  <span id="bk-time-label" style={{ display:'block', fontSize:13, fontWeight:600, color:'#2d3748', marginBottom:6 }}>Hora preferida</span>
+                  <div id="bk-time" tabIndex={-1} role="radiogroup" aria-labelledby="bk-time-label" aria-busy={slotsLoading} style={{ display:'grid', gridTemplateColumns:'repeat(3, 1fr)', gap:8 }}>
+                    {(slots.length ? slots : []).map(slot => {
+                      const selected = form.time === slot.time
+                      return <button key={slot.time} type="button" role="radio" aria-checked={selected} disabled={!slot.available || slotsLoading}
+                        onClick={() => { set('time', slot.time); touch('time') }}
+                        title={slot.available ? undefined : 'Horario no disponible'}
+                        style={{ padding:'11px 0', borderRadius:10, fontSize:14, fontWeight:600, cursor:slot.available ? 'pointer' : 'not-allowed', fontFamily:'Inter',
+                          border:`1.5px solid ${selected ? '#2d6a4f' : '#d5e3da'}`, background:selected ? '#2d6a4f' : slot.available ? 'white' : '#f1f5f2',
+                          color:selected ? 'white' : slot.available ? '#162d20' : '#8a9d92', textDecoration:slot.available ? 'none' : 'line-through', opacity:slotsLoading ? 0.6 : 1 }}>{slot.time}</button>
+                    })}
+                  </div>
+                  <p aria-live="polite" style={{ margin:'8px 0 0', fontSize:12, color: slotsError ? '#b91c1c' : '#4f6b5b' }}>
+                    {slotsLoading ? 'Consultando horas disponibles…'
+                      : slotsError ? slotsError
+                      : !form.date || form.date < today || isSunday(form.date) ? 'Elige un día válido para ver las horas disponibles.'
+                      : slots.length > 0 && !slots.some(slot => slot.available) ? 'No quedan horas libres ese día. Prueba con otra fecha u otro especialista.'
+                      : 'Las horas tachadas ya están ocupadas.'}
+                  </p>
+                  {show('time') && !slotsLoading && <span role="alert" style={{ display:'block', marginTop:4, color:'#b91c1c', fontSize:12 }}>{errors.time}</span>}
+                </div>
+                <div>
+                  <label style={{ display:'flex', alignItems:'flex-start', gap:10, fontSize:12, lineHeight:1.55, color:'#3f564a' }}>
+                    <input id="bk-privacy" type="checkbox" checked={privacyAccepted} onChange={e => { setPrivacyAccepted(e.target.checked); touch('privacy') }} aria-invalid={!!show('privacy')} style={{ marginTop:3 }} />
+                    <span>Autorizo a FootFisio a utilizar mis datos de contacto exclusivamente para gestionar esta solicitud de cita y comunicarse conmigo sobre ella. No es una confirmación automática de la cita.</span>
+                  </label>
+                  {show('privacy') && <span role="alert" style={{ display:'block', marginTop:6, color:'#b91c1c', fontSize:12 }}>{errors.privacy}</span>}
+                </div>
+                {error && (
+                  <div role="alert" style={{ color:'#b91c1c', background:'#fee2e2', padding:12, borderRadius:8, fontSize:13, lineHeight:1.5 }}>
+                    <p style={{ margin:0 }}>{error}</p>
+                    <p style={{ margin:'6px 0 0', color:'#7f1d1d' }}>¿Prefieres que te atendamos ahora? Llama al <a href={CLINIC_TEL} style={{ color:'inherit', fontWeight:700 }}>{CLINIC_PHONE}</a> o escribe por <a href={CLINIC_WHATSAPP} target="_blank" rel="noreferrer" style={{ color:'inherit', fontWeight:700 }}>WhatsApp</a>.</p>
+                  </div>
+                )}
+                <button type="submit" disabled={submitting || specialistsLoading || noSpecialists} className="btn-primary" style={{ padding:'13px', fontSize:15, display:'flex', alignItems:'center', justifyContent:'center', gap:8, opacity:submitting?0.65:1 }}>
+                  {submitting ? 'Enviando solicitud…' : <>Solicitar cita <Ic.Arrow /></>}
                 </button>
-                <p style={{ color:'#6b8c78', fontSize:12, lineHeight:1.6, margin:0, textAlign:'center' }}>La solicitud quedará pendiente hasta que recepción confirme la disponibilidad.</p>
+                <p style={{ color:'#4f6b5b', fontSize:12, lineHeight:1.6, margin:0, textAlign:'center' }}>La solicitud quedará pendiente hasta que recepción la confirme.</p>
               </form>
             </>
           ) : (
-            <div style={{ background:'white', border:'1px solid #e2ebe5', borderRadius:18, padding:40, textAlign:'center', boxShadow:'0 18px 50px rgba(22,45,32,0.08)' }}>
+            <div role="status" style={{ background:'white', border:'1px solid #e2ebe5', borderRadius:18, padding:'36px 32px', textAlign:'center', boxShadow:'0 18px 50px rgba(22,45,32,0.08)' }}>
               <div style={{ width:64, height:64, borderRadius:'50%', background:'#d1fae5', color:'#047857', display:'flex', alignItems:'center', justifyContent:'center', margin:'0 auto 20px' }}><Ic.Check /></div>
-              <h2 style={{ fontSize:26, color:'#162d20', margin:'0 0 10px' }}>Solicitud enviada</h2>
-              <p style={{ color:'#6b8c78', lineHeight:1.7, margin:'0 0 24px' }}>Gracias, {form.patient}. Hemos reservado provisionalmente el {new Date(`${form.date}T12:00:00`).toLocaleDateString('es-ES')} a las {form.time}. Te contactaremos para confirmarla.</p>
-              <button className="btn-primary" onClick={onBack}>Volver al inicio</button>
+              <h2 style={{ fontSize:26, color:'#162d20', margin:'0 0 10px' }}>Solicitud recibida</h2>
+              <p style={{ color:'#4f6b5b', lineHeight:1.7, margin:'0 0 20px' }}>Gracias, {form.patient.trim().split(/\s+/)[0]}. Tu cita aún <strong>no está confirmada</strong>: recepción te llamará al {formatoCelular(form.phone)} para confirmarla.{result?.emailSent && form.email ? ` También te enviamos un correo a ${form.email.trim()}.` : ''}</p>
+              <dl style={{ textAlign:'left', background:'#f0f7f2', borderRadius:12, padding:'16px 20px', margin:'0 0 22px', display:'grid', gridTemplateColumns:'auto 1fr', gap:'8px 18px', fontSize:14, color:'#162d20' }}>
+                <dt style={{ color:'#4f6b5b' }}>Fecha</dt><dd style={{ margin:0, fontWeight:600 }}>{(text => text.charAt(0).toUpperCase() + text.slice(1))(new Date(`${form.date}T12:00:00-05:00`).toLocaleDateString('es-PE', { weekday:'long', day:'numeric', month:'long', year:'numeric', timeZone:'America/Lima' }))}</dd>
+                <dt style={{ color:'#4f6b5b' }}>Hora</dt><dd style={{ margin:0, fontWeight:600 }}>{form.time} (50 min)</dd>
+                <dt style={{ color:'#4f6b5b' }}>Motivo</dt><dd style={{ margin:0, fontWeight:600 }}>{form.treatment}</dd>
+                <dt style={{ color:'#4f6b5b' }}>Especialista</dt><dd style={{ margin:0, fontWeight:600 }}>{assigned || 'Se asignará al confirmar'}</dd>
+                {result?.appointmentId !== undefined && <><dt style={{ color:'#4f6b5b' }}>N.º de solicitud</dt><dd style={{ margin:0, fontWeight:600 }}>#{result.appointmentId}</dd></>}
+              </dl>
+              <div style={{ display:'flex', gap:10, justifyContent:'center', flexWrap:'wrap' }}>
+                <button className="btn-secondary" onClick={() => downloadCalendar(form.date, form.time, assigned, form.treatment)}>Añadir al calendario</button>
+                <button className="btn-primary" onClick={onBack}>Volver al inicio</button>
+              </div>
+              <p style={{ color:'#4f6b5b', fontSize:12, margin:'18px 0 0' }}>¿Necesitas cambiar algo? Llámanos al <a href={CLINIC_TEL} style={{ color:'#2d6a4f', fontWeight:600 }}>{CLINIC_PHONE}</a>.</p>
             </div>
           )}
         </div>
@@ -998,21 +1230,21 @@ function PublicBooking({ onBack, onBook, existingAppointments }: { onBack: () =>
 // ─── Inicio ────────────────────────────────────────────────────────────────
 
 function InicioPag({ appointments, onNav, role }: { appointments: Appointment[]; onNav: (p: Page) => void; role: Role }) {
-  const today = new Date().toLocaleDateString('es-ES', { day:'numeric', month:'long', year:'numeric' })
+  const today = new Date().toLocaleDateString('es-PE', { day:'numeric', month:'long', year:'numeric' })
   const pending = appointments.filter(a => a.status === 'En espera').length
   const confirmed = appointments.filter(a => a.status === 'Confirmada' || a.status === 'En espera').length
   return (
     <div>
-      <div style={{ borderRadius:16, background:'linear-gradient(135deg, #1a3d2b 0%, #162d20 100%)', padding:'36px 40px', display:'flex', alignItems:'center', gap:32, marginBottom:32, position:'relative', overflow:'hidden' }}>
+      <div className="dash-hero" style={{ borderRadius:16, background:'linear-gradient(135deg, #1a3d2b 0%, #162d20 100%)', padding:'36px 40px', display:'flex', alignItems:'center', gap:32, marginBottom:32, position:'relative', overflow:'hidden' }}>
         <div style={{ flex:1, position:'relative' }}>
           <div style={{ fontSize:11, color:'#52b788', letterSpacing:'0.14em', textTransform:'uppercase', fontWeight:600, marginBottom:12 }}>• {role === 'therapist' ? 'Tu jornada de hoy' : 'Tu clínica, en movimiento'}</div>
-          <h2 style={{ fontFamily:'Instrument Sans', fontSize:32, fontWeight:700, color:'white', margin:'0 0 12px', letterSpacing:'-0.8px', lineHeight:1.2 }}>{role === 'therapist' ? <>Todo preparado para<br />tus pacientes de hoy.</> : <>Cada paso cuenta<br />en su recuperación.</>}</h2>
+          <h2 className="dash-hero-h2" style={{ fontFamily:'Instrument Sans', fontSize:32, fontWeight:700, color:'white', margin:'0 0 12px', letterSpacing:'-0.8px', lineHeight:1.2 }}>{role === 'therapist' ? <>Todo preparado para<br />tus pacientes de hoy.</> : <>Cada paso cuenta<br />en su recuperación.</>}</h2>
           <p style={{ fontSize:14, color:'#b7e4c7', margin:'0 0 20px', lineHeight:1.6, maxWidth:380 }}>{role === 'therapist' ? 'Consulta tus próximas sesiones, tratamientos y estados sin perder detalle.' : 'Organiza tus citas, acompaña a tus pacientes y dedica más tiempo a lo que realmente importa.'}</p>
           <button onClick={() => onNav('agenda')} style={{ display:'inline-flex', alignItems:'center', gap:8, color:'white', background:'none', border:'none', cursor:'pointer', fontFamily:'Inter', fontSize:14, fontWeight:600, padding:0 }}>
             Ver agenda de hoy <Ic.Arrow />
           </button>
         </div>
-        <div style={{ width:160, height:140, borderRadius:14, overflow:'hidden', flexShrink:0, background:'rgba(82,183,136,0.1)' }}>
+        <div className="dash-hero-img" style={{ width:160, height:140, borderRadius:14, overflow:'hidden', flexShrink:0, background:'rgba(82,183,136,0.1)' }}>
           <img src="https://images.unsplash.com/photo-1576091160550-2173dba999ef?w=320&h=280&fit=crop&auto=format" alt="Fisioterapeuta" style={{ width:'100%', height:'100%', objectFit:'cover' }}/>
         </div>
       </div>
@@ -1025,13 +1257,13 @@ function InicioPag({ appointments, onNav, role }: { appointments: Appointment[];
           <Ic.Calendar />{today.charAt(0).toUpperCase()+today.slice(1)}
         </div>
       </div>
-      <div style={{ display:'grid', gridTemplateColumns:'repeat(4, 1fr)', gap:16, marginBottom:28 }}>
+      <div className="stat-grid" style={{ display:'grid', gridTemplateColumns:'repeat(4, 1fr)', gap:16, marginBottom:28 }}>
         <StatCard icon={<Ic.Calendar />} label="Citas programadas" value={String(appointments.length).padStart(2,'0')} sub="Para el día de hoy" iconBg="#e8f5ee" />
         <StatCard icon={<Ic.Users />} label="Citas confirmadas" value={String(confirmed).padStart(2,'0')} sub="Confirmadas hoy" iconBg="#e0f2fe" />
         <StatCard icon={<Ic.Activity />} label="Citas pendientes" value={String(pending).padStart(2,'0')} sub="Por atender hoy" iconBg="#fef3c7" />
         <StatCard icon={<Ic.Card />} label="Atendidas" value={String(appointments.filter(a=>a.status==='Atendida').length).padStart(2,'0')} sub="Completadas hoy" iconBg="#ede9fe" />
       </div>
-      <div style={{ display:'grid', gridTemplateColumns:'1fr 280px', gap:20 }}>
+      <div className="dash-split" style={{ display:'grid', gridTemplateColumns:'1fr 280px', gap:20 }}>
         <Card>
           <div style={{ display:'flex', alignItems:'center', justifyContent:'space-between', marginBottom:20 }}>
             <div>
@@ -1087,7 +1319,7 @@ function InicioPag({ appointments, onNav, role }: { appointments: Appointment[];
 
 // ─── Agenda ────────────────────────────────────────────────────────────────
 
-function AgendaPag({ data, setData, patients }: { data: Appointment[]; setData: React.Dispatch<React.SetStateAction<Appointment[]>>; patients: Patient[] }) {
+function AgendaPag({ data, setData, patients, doctorNames = [], readOnly = false }: { data: Appointment[]; setData: React.Dispatch<React.SetStateAction<Appointment[]>>; patients: Patient[]; doctorNames?: string[]; readOnly?: boolean }) {
   const [filter, setFilter] = useState('Todas')
   const [modal, setModal] = useState<null | 'add' | Appointment>(null)
   const [deleting, setDeleting] = useState<Appointment | null>(null)
@@ -1097,35 +1329,35 @@ function AgendaPag({ data, setData, patients }: { data: Appointment[]; setData: 
   return (
     <div>
       <PageHeader title="Agenda" sub="Gestiona todas tus citas del día"
-        action={<button className="btn-primary" style={{ display:'flex', alignItems:'center', gap:8 }} onClick={() => setModal('add')}><Ic.Plus /> Nueva cita</button>} />
+        action={readOnly ? undefined : <button className="btn-primary" style={{ display:'flex', alignItems:'center', gap:8 }} onClick={() => setModal('add')}><Ic.Plus /> Nueva cita</button>} />
       <Card>
         <div style={{ display:'flex', gap:8, marginBottom:20, flexWrap:'wrap' }}>
           {['Todas','Confirmada','En espera','Atendida','Cancelada'].map(s => (
             <button key={s} onClick={() => setFilter(s)} style={{ padding:'7px 16px', borderRadius:20, border:filter===s?'none':'1.5px solid #e2ebe5', background:filter===s?'#2d6a4f':'white', color:filter===s?'white':'#6b8c78', fontFamily:'Inter', fontSize:13, fontWeight:filter===s?600:400, cursor:'pointer', transition:'all 0.15s' }}>{s}</button>
           ))}
         </div>
-        <table>
+        <div className="table-wrap"><table>
           <thead><tr><th>Fecha</th><th>Hora</th><th>Paciente</th><th>Tratamiento</th><th>Especialista</th><th>Duración</th><th>Estado</th><th></th></tr></thead>
           <tbody>
             {filtered.map(a => (
               <tr key={a.id}>
-                <td style={{ color:'#6b8c78', whiteSpace:'nowrap' }}>{a.date ? new Date(`${a.date}T12:00:00`).toLocaleDateString('es-ES', { day:'2-digit', month:'2-digit' }) : 'Hoy'}</td>
+                <td style={{ color:'#6b8c78', whiteSpace:'nowrap' }}>{a.date ? new Date(`${a.date}T12:00:00`).toLocaleDateString('es-PE', { day:'2-digit', month:'2-digit' }) : 'Hoy'}</td>
                 <td><span style={{ fontFamily:'Instrument Sans', fontWeight:700, fontSize:15 }}>{a.time}</span></td>
                 <td><div style={{ display:'flex', alignItems:'center', gap:10 }}><Avatar initials={a.initials} color={a.color} size={32} /><div><div style={{ fontWeight:500 }}>{a.patient}</div>{(a.phone || a.email) && <div style={{ fontSize:11, color:'#9ca3af', marginTop:2 }}>{a.phone || a.email}</div>}</div></div></td>
                 <td style={{ color:'#6b8c78' }}>{a.treatment}</td>
                 <td style={{ color:'#6b8c78' }}>{a.doctor}</td>
                 <td style={{ color:'#6b8c78' }}>{a.duration}</td>
                 <td><StatusBadge status={a.status} /></td>
-                <td><RowActions onEdit={() => setModal(a)} onDelete={() => setDeleting(a)} /></td>
+                <td><RowActions onEdit={() => setModal(a)} onDelete={readOnly ? undefined : () => setDeleting(a)} /></td>
               </tr>
             ))}
           </tbody>
-        </table>
+        </table></div>
         {filtered.length===0 && <div style={{ textAlign:'center', color:'#9ca3af', padding:'40px 0', fontSize:14 }}>No hay citas con ese estado</div>}
       </Card>
       {modal && (
         <Modal title={modal==='add' ? 'Nueva cita' : 'Editar cita'} onClose={() => setModal(null)}>
-          <AppointmentForm initial={modal==='add' ? undefined : modal} patientNames={patientNames} onSave={save} onClose={() => setModal(null)} />
+          <AppointmentForm initial={modal==='add' ? undefined : modal} patientNames={patientNames} doctorNames={doctorNames} onSave={save} onClose={() => setModal(null)} lockPeople={readOnly} />
         </Modal>
       )}
       {deleting && <ConfirmDelete label={`cita de ${deleting.patient} a las ${deleting.time}`} onConfirm={() => setData(d => d.filter(x => x.id!==deleting!.id))} onClose={() => setDeleting(null)} />}
@@ -1135,7 +1367,7 @@ function AgendaPag({ data, setData, patients }: { data: Appointment[]; setData: 
 
 // ─── Pacientes ─────────────────────────────────────────────────────────────
 
-function PacientesPag({ data, setData }: { data: Patient[]; setData: React.Dispatch<React.SetStateAction<Patient[]>> }) {
+function PacientesPag({ data, setData, doctorNames = [], readOnly = false }: { data: Patient[]; setData: React.Dispatch<React.SetStateAction<Patient[]>>; doctorNames?: string[]; readOnly?: boolean }) {
   const [search, setSearch] = useState('')
   const [modal, setModal] = useState<null | 'add' | Patient>(null)
   const [deleting, setDeleting] = useState<Patient | null>(null)
@@ -1144,13 +1376,13 @@ function PacientesPag({ data, setData }: { data: Patient[]; setData: React.Dispa
   return (
     <div>
       <PageHeader title="Pacientes" sub="Gestiona la ficha de cada paciente"
-        action={<button className="btn-primary" style={{ display:'flex', alignItems:'center', gap:8 }} onClick={() => setModal('add')}><Ic.Plus /> Nuevo paciente</button>} />
+        action={readOnly ? undefined : <button className="btn-primary" style={{ display:'flex', alignItems:'center', gap:8 }} onClick={() => setModal('add')}><Ic.Plus /> Nuevo paciente</button>} />
       <Card>
         <div style={{ position:'relative', maxWidth:340, marginBottom:20 }}>
           <div style={{ position:'absolute', left:12, top:'50%', transform:'translateY(-50%)', color:'#9ca3af' }}><Ic.Search /></div>
           <input type="text" placeholder="Buscar paciente o condición..." value={search} onChange={e => setSearch(e.target.value)} style={{ paddingLeft:38, fontSize:14 }} />
         </div>
-        <table>
+        <div className="table-wrap"><table>
           <thead><tr><th>Paciente</th><th>Edad</th><th>Condición</th><th>Especialista</th><th>Última visita</th><th>Estado</th><th></th></tr></thead>
           <tbody>
             {filtered.map(p => (
@@ -1161,16 +1393,16 @@ function PacientesPag({ data, setData }: { data: Patient[]; setData: React.Dispa
                 <td style={{ color:'#6b8c78' }}>{p.doctor}</td>
                 <td style={{ color:'#6b8c78' }}>{p.lastVisit}</td>
                 <td><StatusBadge status={p.status} /></td>
-                <td><RowActions onEdit={() => setModal(p)} onDelete={() => setDeleting(p)} /></td>
+                <td><RowActions onEdit={() => setModal(p)} onDelete={readOnly ? undefined : () => setDeleting(p)} /></td>
               </tr>
             ))}
           </tbody>
-        </table>
+        </table></div>
         {filtered.length===0 && <div style={{ textAlign:'center', color:'#9ca3af', padding:'40px 0', fontSize:14 }}>No se encontraron pacientes</div>}
       </Card>
       {modal && (
         <Modal title={modal==='add' ? 'Nuevo paciente' : 'Editar paciente'} onClose={() => setModal(null)}>
-          <PatientForm initial={modal==='add' ? undefined : modal} onSave={save} onClose={() => setModal(null)} />
+          <PatientForm initial={modal==='add' ? undefined : modal} doctorNames={doctorNames} onSave={save} onClose={() => setModal(null)} />
         </Modal>
       )}
       {deleting && <ConfirmDelete label={deleting.name} onConfirm={() => setData(d => d.filter(x => x.id!==deleting!.id))} onClose={() => setDeleting(null)} />}
@@ -1190,7 +1422,7 @@ function HistorialPag({ data, setData, patients }: { data: HistoryEntry[]; setDa
       <PageHeader title="Historial Clínico" sub="Registro completo de sesiones y diagnósticos"
         action={<button className="btn-primary" style={{ display:'flex', alignItems:'center', gap:8 }} onClick={() => setModal('add')}><Ic.Plus /> Nueva entrada</button>} />
       <Card style={{ marginBottom:20 }}>
-        <table>
+        <div className="table-wrap"><table>
           <thead><tr><th>Paciente</th><th>Fecha</th><th>Diagnóstico</th><th>Tratamiento</th><th>Especialista</th><th>Sesión</th><th></th></tr></thead>
           <tbody>
             {data.map(h => (
@@ -1205,7 +1437,7 @@ function HistorialPag({ data, setData, patients }: { data: HistoryEntry[]; setDa
               </tr>
             ))}
           </tbody>
-        </table>
+        </table></div>
       </Card>
       <h4 style={{ fontFamily:'Instrument Sans', fontSize:16, fontWeight:700, color:'#162d20', margin:'0 0 12px' }}>Notas clínicas</h4>
       <div style={{ display:'flex', flexDirection:'column', gap:12 }}>
@@ -1244,21 +1476,21 @@ function PagosPag({ data, setData, patients }: { data: Payment[]; setData: React
     <div>
       <PageHeader title="Pagos" sub="Gestiona los pagos y saldos de la clínica"
         action={<button className="btn-primary" style={{ display:'flex', alignItems:'center', gap:8 }} onClick={() => setModal('add')}><Ic.Plus /> Registrar pago</button>} />
-      <div style={{ display:'grid', gridTemplateColumns:'repeat(4, 1fr)', gap:16, marginBottom:24 }}>
-        <StatCard icon={<Ic.Card />} label="Total facturado" value={`${total}€`} sub="Este mes" iconBg="#e8f5ee" />
-        <StatCard icon={<Ic.Check />} label="Cobrado" value={`${paid}€`} sub="Pagos recibidos" iconBg="#d1fae5" />
-        <StatCard icon={<Ic.Activity />} label="Pendiente" value={`${pending}€`} sub="Por cobrar" iconBg="#fef3c7" />
-        <StatCard icon={<Ic.X />} label="Vencido" value={`${overdue}€`} sub="Sin cobrar" iconBg="#fee2e2" />
+      <div className="stat-grid" style={{ display:'grid', gridTemplateColumns:'repeat(4, 1fr)', gap:16, marginBottom:24 }}>
+        <StatCard icon={<Ic.Card />} label="Total facturado" value={`S/ ${total}`} sub="Este mes" iconBg="#e8f5ee" />
+        <StatCard icon={<Ic.Check />} label="Cobrado" value={`S/ ${paid}`} sub="Pagos recibidos" iconBg="#d1fae5" />
+        <StatCard icon={<Ic.Activity />} label="Pendiente" value={`S/ ${pending}`} sub="Por cobrar" iconBg="#fef3c7" />
+        <StatCard icon={<Ic.X />} label="Vencido" value={`S/ ${overdue}`} sub="Sin cobrar" iconBg="#fee2e2" />
       </div>
       <Card>
-        <table>
+        <div className="table-wrap"><table>
           <thead><tr><th>Paciente</th><th>Concepto</th><th>Importe</th><th>Fecha</th><th>Método</th><th>Estado</th><th></th></tr></thead>
           <tbody>
             {data.map(p => (
               <tr key={p.id}>
                 <td style={{ fontWeight:600 }}>{p.patient}</td>
                 <td style={{ color:'#6b8c78' }}>{p.concept}</td>
-                <td style={{ fontFamily:'Instrument Sans', fontWeight:700, fontSize:15 }}>{p.amount}€</td>
+                <td style={{ fontFamily:'Instrument Sans', fontWeight:700, fontSize:15 }}>S/ {p.amount}</td>
                 <td style={{ color:'#6b8c78' }}>{p.date}</td>
                 <td style={{ color:'#6b8c78' }}>{p.method}</td>
                 <td><StatusBadge status={p.status} /></td>
@@ -1266,14 +1498,14 @@ function PagosPag({ data, setData, patients }: { data: Payment[]; setData: React
               </tr>
             ))}
           </tbody>
-        </table>
+        </table></div>
       </Card>
       {modal && (
         <Modal title={modal==='add' ? 'Registrar pago' : 'Editar pago'} onClose={() => setModal(null)}>
           <PaymentForm initial={modal==='add' ? undefined : modal} patientNames={patientNames} onSave={save} onClose={() => setModal(null)} />
         </Modal>
       )}
-      {deleting && <ConfirmDelete label={`pago de ${deleting.patient} (${deleting.amount}€)`} onConfirm={() => setData(d => d.filter(x => x.id!==deleting!.id))} onClose={() => setDeleting(null)} />}
+      {deleting && <ConfirmDelete label={`pago de ${deleting.patient} (S/ ${deleting.amount})`} onConfirm={() => setData(d => d.filter(x => x.id!==deleting!.id))} onClose={() => setDeleting(null)} />}
     </div>
   )
 }
@@ -1320,14 +1552,14 @@ function ReportesPag({ role, appointments, payments, patients }: { role: Role; a
         </div>
       </div>
 
-      <div style={{ display:'grid', gridTemplateColumns:'repeat(4, 1fr)', gap:16, marginBottom:20 }}>
+      <div className="stat-grid" style={{ display:'grid', gridTemplateColumns:'repeat(4, 1fr)', gap:16, marginBottom:20 }}>
         <StatCard icon={<Ic.Calendar />} label="Total citas (mes)" value={String(filteredAppts.length)} sub="Filtradas por especialista" iconBg="#e8f5ee" />
         <StatCard icon={<Ic.Users />} label="Pacientes activos" value={String(patients.filter(p=>p.status==='Activo').length)} sub="En seguimiento" iconBg="#e0f2fe" />
-        <StatCard icon={<Ic.Card />} label="Ingresos totales" value={`${payments.reduce((s,p)=>s+p.amount,0)}€`} sub="Este mes" iconBg="#ede9fe" />
+        <StatCard icon={<Ic.Card />} label="Ingresos totales" value={`S/ ${payments.reduce((s,p)=>s+p.amount,0)}`} sub="Este mes" iconBg="#ede9fe" />
         <StatCard icon={<Ic.Check />} label="Tasa de atención" value={`${Math.round((appointments.filter(a=>a.status==='Atendida').length/Math.max(appointments.length,1))*100)}%`} sub="Citas completadas" iconBg="#d1fae5" />
       </div>
 
-      <div style={{ display:'grid', gridTemplateColumns:'1fr 1fr', gap:20, marginBottom:20 }}>
+      <div className="two-col" style={{ display:'grid', gridTemplateColumns:'1fr 1fr', gap:20, marginBottom:20 }}>
         <Card>
           <h4 style={{ fontFamily:'Instrument Sans', fontSize:16, fontWeight:700, color:'#162d20', margin:'0 0 20px' }}>Citas por mes</h4>
           <div style={{ display:'flex', alignItems:'flex-end', gap:16, height:140 }}>
@@ -1343,11 +1575,11 @@ function ReportesPag({ role, appointments, payments, patients }: { role: Role; a
           </div>
         </Card>
         <Card>
-          <h4 style={{ fontFamily:'Instrument Sans', fontSize:16, fontWeight:700, color:'#162d20', margin:'0 0 20px' }}>Ingresos por mes (€)</h4>
+          <h4 style={{ fontFamily:'Instrument Sans', fontSize:16, fontWeight:700, color:'#162d20', margin:'0 0 20px' }}>Ingresos por mes (S/)</h4>
           <div style={{ display:'flex', alignItems:'flex-end', gap:16, height:140 }}>
             {bars.map(b => (
               <div key={b.month} style={{ flex:1, display:'flex', flexDirection:'column', alignItems:'center', gap:8 }}>
-                <span style={{ fontSize:12, fontWeight:700, color:'#6b5bdb' }}>{b.ingresos}€</span>
+                <span style={{ fontSize:12, fontWeight:700, color:'#6b5bdb' }}>S/ {b.ingresos}</span>
                 <div style={{ width:'100%', background:'#ede9fe', borderRadius:6, height:`${(b.ingresos/maxI)*110}px`, overflow:'hidden' }}>
                   <div style={{ width:'100%', height:'100%', background:'linear-gradient(180deg, #a78bfa, #6b5bdb)', borderRadius:6 }}/>
                 </div>
@@ -1358,7 +1590,7 @@ function ReportesPag({ role, appointments, payments, patients }: { role: Role; a
         </Card>
       </div>
 
-      <div style={{ display:'grid', gridTemplateColumns:'1fr 1fr', gap:20 }}>
+      <div className="two-col" style={{ display:'grid', gridTemplateColumns:'1fr 1fr', gap:20 }}>
         <Card>
           <h4 style={{ fontFamily:'Instrument Sans', fontSize:16, fontWeight:700, color:'#162d20', margin:'0 0 16px' }}>Top tratamientos (citas filtradas)</h4>
           {[...filteredAppts.reduce((m, a) => { m.set(a.treatment, (m.get(a.treatment)||0)+1); return m }, new Map<string,number>()).entries()]
@@ -1417,7 +1649,7 @@ function UsuariosPag({ role, data, setData }: { role: Role; data: UserRecord[]; 
         </div>
         <button className="btn-primary" style={{ display:'flex', alignItems:'center', gap:8 }} onClick={() => setModal('add')}><Ic.Plus /> Añadir usuario</button>
       </div>
-      <div style={{ display:'grid', gridTemplateColumns:'repeat(2, 1fr)', gap:16 }}>
+      <div className="two-col" style={{ display:'grid', gridTemplateColumns:'repeat(2, 1fr)', gap:16 }}>
         {data.map(u => (
           <Card key={u.id} style={{ display:'flex', alignItems:'center', gap:16, padding:'20px 22px' }}>
             <Avatar initials={u.initials} color={u.color} size={48} />
@@ -1454,7 +1686,7 @@ function SecuenciasPag({ data, setData }: { data: Sequence[]; setData: React.Dis
       <PageHeader title="Secuencias" sub="Protocolos y programas de tratamiento"
         action={<button className="btn-primary" style={{ display:'flex', alignItems:'center', gap:8 }} onClick={() => setModal('add')}><Ic.Plus /> Nuevo protocolo</button>} />
       <Card>
-        <table>
+        <div className="table-wrap"><table>
           <thead><tr><th>Protocolo</th><th>Categoría</th><th>Sesiones</th><th>Duración</th><th>Ejercicios</th><th>Estado</th><th></th></tr></thead>
           <tbody>
             {data.map(s => (
@@ -1469,7 +1701,7 @@ function SecuenciasPag({ data, setData }: { data: Sequence[]; setData: React.Dis
               </tr>
             ))}
           </tbody>
-        </table>
+        </table></div>
       </Card>
       {modal && (
         <Modal title={modal==='add' ? 'Nuevo protocolo' : 'Editar protocolo'} onClose={() => setModal(null)}>
@@ -1486,6 +1718,7 @@ function SecuenciasPag({ data, setData }: { data: Sequence[]; setData: React.Dis
 function ConfiguracionPag({ role }: { role: Role }) {
   const [saved, setSaved] = useState(false)
   const save = () => { setSaved(true); setTimeout(() => setSaved(false), 2500) }
+  const [cfgPhone, setCfgPhone] = useState('903441913')
   return (
     <div>
       <PageHeader title="Configuración" sub="Ajustes generales del sistema" />
@@ -1494,14 +1727,16 @@ function ConfiguracionPag({ role }: { role: Role }) {
           <Ic.Check /> Cambios guardados correctamente
         </div>
       )}
-      <div style={{ display:'grid', gridTemplateColumns:'1fr 1fr', gap:20 }}>
+      <div className="two-col" style={{ display:'grid', gridTemplateColumns:'1fr 1fr', gap:20 }}>
         <Card>
           <h4 style={{ fontFamily:'Instrument Sans', fontSize:16, fontWeight:700, color:'#162d20', margin:'0 0 20px' }}>Datos de la clínica</h4>
           <div style={{ display:'flex', flexDirection:'column', gap:16 }}>
-            {[{ l:'Nombre de la clínica', v:'FootFisio Gestión Clínica' },{ l:'Correo de contacto', v:'contacto@footfisio.com' },{ l:'Teléfono', v:'+34 910 000 001' },{ l:'Dirección', v:'Calle de la Salud, 12 – Madrid' }].map(f => (
+            {[{ l:'Nombre de la clínica', v:'FootFisio Gestión Clínica' },{ l:'Correo de contacto', v:'contacto@footfisio.com' },{ l:'Teléfono', v:'' },{ l:'Dirección', v:'Ca. Schell 381, Miraflores 15046' }].map(f => (
               <div key={f.l}>
                 <label style={{ display:'block', fontSize:13, fontWeight:600, color:'#2d3748', marginBottom:6 }}>{f.l}</label>
-                <input type="text" defaultValue={f.v} disabled={role!=='admin'} style={{ opacity:role!=='admin'?0.6:1 }} />
+                {f.l === 'Teléfono'
+                  ? <PhoneInput value={cfgPhone} onChange={setCfgPhone} disabled={role!=='admin'} />
+                  : <input type="text" defaultValue={f.v} disabled={role!=='admin'} style={{ opacity:role!=='admin'?0.6:1 }} />}
               </div>
             ))}
             {role==='admin' ? (
@@ -1517,14 +1752,6 @@ function ConfiguracionPag({ role }: { role: Role }) {
           <h4 style={{ fontFamily:'Instrument Sans', fontSize:16, fontWeight:700, color:'#162d20', margin:'0 0 20px' }}>Preferencias del sistema</h4>
           <div style={{ display:'flex', flexDirection:'column', gap:16 }}>
             <div>
-              <label style={{ display:'block', fontSize:13, fontWeight:600, color:'#2d3748', marginBottom:6 }}>Idioma del sistema</label>
-              <select defaultValue="Español"><option>Español</option><option>English</option><option>Português</option></select>
-            </div>
-            <div>
-              <label style={{ display:'block', fontSize:13, fontWeight:600, color:'#2d3748', marginBottom:6 }}>Zona horaria</label>
-              <select defaultValue="Europe/Madrid"><option>Europe/Madrid</option><option>Europe/London</option><option>America/New_York</option></select>
-            </div>
-            <div>
               <label style={{ display:'block', fontSize:13, fontWeight:600, color:'#2d3748', marginBottom:6 }}>Duración por defecto de cita (min)</label>
               <input type="number" defaultValue="50" />
             </div>
@@ -1534,7 +1761,7 @@ function ConfiguracionPag({ role }: { role: Role }) {
         {role === 'admin' && (
           <Card style={{ gridColumn:'span 2' }}>
             <h4 style={{ fontFamily:'Instrument Sans', fontSize:16, fontWeight:700, color:'#162d20', margin:'0 0 16px' }}>Panel de administración</h4>
-            <div style={{ display:'grid', gridTemplateColumns:'repeat(3, 1fr)', gap:12 }}>
+            <div className="three-col" style={{ display:'grid', gridTemplateColumns:'repeat(3, 1fr)', gap:12 }}>
               {[
                 { label:'Exportar datos', sub:'Descarga CSV con toda la información' },
                 { label:'Restablecer demo', sub:'Vuelve a los datos iniciales' },
@@ -1594,6 +1821,7 @@ function ArquitecturaPag() {
 
 export default function App() {
   const [isLoggedIn, setIsLoggedIn] = useState(false)
+  const [authChecking, setAuthChecking] = useState(true)
   const [entryRole, setEntryRole] = useState<EntryRole | null>(null)
   const [showAccessChoice, setShowAccessChoice] = useState(false)
   const [userName, setUserName] = useState('')
@@ -1601,6 +1829,7 @@ export default function App() {
   const [userEmail, setUserEmail] = useState('')
   const [isLocked, setIsLocked] = useState(false)
   const [page, setPage] = useState<Page>('inicio')
+  const [menuOpen, setMenuOpen] = useState(false)
 
   const [appointments, setAppointments] = useState<Appointment[]>(INIT_APPOINTMENTS)
   const [patients, setPatients] = useState<Patient[]>(INIT_PATIENTS)
@@ -1610,12 +1839,27 @@ export default function App() {
   const [sequences, setSequences] = useState<Sequence[]>(INIT_SEQUENCES)
 
   const [datosCargados, setDatosCargados] = useState(false)
+  const [datosCargaError, setDatosCargaError] = useState(false)
   const [estadoNoco, setEstadoNoco] = useState('Conectando con NocoDB…')
 
   useEffect(() => {
     let activo = true
-    registrarEtiquetasDoctor(VALID_CREDENTIALS.map(c => c.name))
-    cargarTodo().then((datos) => {
+    fetch('/api/auth/me', { credentials: 'same-origin' }).then(async response => {
+      if (!response.ok) return null
+      return response.json()
+    }).then(body => {
+      if (!activo || !body?.user) return
+      setUserName(body.user.name); setUserRole(body.user.role); setUserEmail(body.user.email); setIsLoggedIn(true)
+    }).catch(() => {}).finally(() => { if (activo) setAuthChecking(false) })
+    return () => { activo = false }
+  }, [])
+
+  useEffect(() => {
+    if (!isLoggedIn) return
+    let activo = true
+    setDatosCargaError(false)
+    setDatosCargados(false)
+    cargarTodo(userRole).then((datos) => {
       if (!activo) return
       if (datos.appointments) setAppointments(datos.appointments as Appointment[])
       if (datos.patients) setPatients(datos.patients as Patient[])
@@ -1625,14 +1869,18 @@ export default function App() {
       if (datos.sequences) setSequences(datos.sequences as Sequence[])
       nextId = Math.max(nextId, datos.maxId)
       setEstadoNoco(NOCODB_CONFIGURADO ? 'Conectado a NocoDB' : 'Falta configurar NocoDB')
+      setDatosCargaError(false)
       setDatosCargados(true)
     }).catch((error) => {
       console.error(error)
       if (!activo) return
+      setAppointments([]); setPatients([]); setPayments([]); setHistory([]); setUsers([]); setSequences([])
       setEstadoNoco(`Error de conexión con NocoDB: ${error.message}`)
+      setDatosCargaError(true)
+      setDatosCargados(true)
     })
     return () => { activo = false }
-  }, [])
+  }, [isLoggedIn, userRole])
 
   const guardar = <T extends { id: number }>(modulo: Modulo, items: T[], set: (f: (cur: T[]) => T[]) => void) => {
     sincronizar(modulo, items as any).then((mapa) => {
@@ -1641,17 +1889,17 @@ export default function App() {
     }).catch((e) => { console.error(e); setEstadoNoco(`No se pudo guardar: ${e.message}`) })
   }
   // El orden importa: usuarios y pacientes primero, porque el resto se vincula a ellos.
-  useEffect(() => { if (datosCargados && NOCODB_CONFIGURADO) guardar('users', users, setUsers) }, [datosCargados, users])
-  useEffect(() => { if (datosCargados && NOCODB_CONFIGURADO) guardar('patients', patients, setPatients) }, [datosCargados, patients])
-  useEffect(() => { if (datosCargados && NOCODB_CONFIGURADO) guardar('appointments', appointments, setAppointments) }, [datosCargados, appointments])
-  useEffect(() => { if (datosCargados && NOCODB_CONFIGURADO) guardar('payments', payments, setPayments) }, [datosCargados, payments])
-  useEffect(() => { if (datosCargados && NOCODB_CONFIGURADO) guardar('history', history, setHistory) }, [datosCargados, history])
-  useEffect(() => { if (datosCargados && NOCODB_CONFIGURADO) guardar('sequences', sequences, setSequences) }, [datosCargados, sequences])
+  useEffect(() => { if (datosCargados && !datosCargaError && NOCODB_CONFIGURADO && userRole === 'admin') guardar('users', users, setUsers) }, [datosCargados, datosCargaError, users, userRole])
+  useEffect(() => { if (datosCargados && !datosCargaError && NOCODB_CONFIGURADO) guardar('patients', patients, setPatients) }, [datosCargados, datosCargaError, patients])
+  useEffect(() => { if (datosCargados && !datosCargaError && NOCODB_CONFIGURADO) guardar('appointments', appointments, setAppointments) }, [datosCargados, datosCargaError, appointments])
+  useEffect(() => { if (datosCargados && !datosCargaError && NOCODB_CONFIGURADO && (userRole === 'admin' || userRole === 'receptionist')) guardar('payments', payments, setPayments) }, [datosCargados, datosCargaError, payments, userRole])
+  useEffect(() => { if (datosCargados && !datosCargaError && NOCODB_CONFIGURADO && (userRole === 'admin' || userRole === 'therapist')) guardar('history', history, setHistory) }, [datosCargados, datosCargaError, history, userRole])
+  useEffect(() => { if (datosCargados && !datosCargaError && NOCODB_CONFIGURADO && (userRole === 'admin' || userRole === 'therapist')) guardar('sequences', sequences, setSequences) }, [datosCargados, datosCargaError, sequences, userRole])
 
   const handleLogin = (name: string, role: Role, email: string) => {
     setUserName(name); setUserRole(role); setUserEmail(email); setIsLocked(false); setIsLoggedIn(true); setPage('inicio')
   }
-  const handleLogout = () => { setIsLoggedIn(false); setIsLocked(false); setUserName(''); setUserEmail(''); setEntryRole(null); setShowAccessChoice(false); setPage('inicio') }
+  const handleLogout = () => { void fetch('/api/auth/logout', { method:'POST', credentials:'same-origin' }).catch(() => {}); setIsLoggedIn(false); setIsLocked(false); setUserName(''); setUserEmail(''); setDatosCargados(false); setDatosCargaError(false); setAppointments([]); setPatients([]); setPayments([]); setHistory([]); setUsers([]); setSequences([]); setEntryRole(null); setShowAccessChoice(false); setPage('inicio') }
 
   // Bloqueo automático tras 10 minutos sin actividad
   useEffect(() => {
@@ -1669,33 +1917,40 @@ export default function App() {
     }
   }, [isLoggedIn, isLocked])
 
+  if (authChecking) return <div style={{ minHeight:'100vh', display:'grid', placeItems:'center', color:'#2d6a4f', fontFamily:'Inter' }}>Verificando sesión segura…</div>
+  if (isLoggedIn && !datosCargados) return <div style={{ minHeight:'100vh', display:'grid', placeItems:'center', color:'#2d6a4f', fontFamily:'Inter' }}>Cargando datos autorizados…</div>
+  if (isLoggedIn && datosCargaError) return <div style={{ minHeight:'100vh', display:'grid', placeItems:'center', color:'#9b1c1c', fontFamily:'Inter', padding:24, textAlign:'center' }}><div><p>No se pudieron cargar los datos autorizados. No se guardó ningún cambio.</p><button className="btn-primary" onClick={handleLogout}>Cerrar sesión</button></div></div>
+
   if (!isLoggedIn && !entryRole && showAccessChoice) {
     return <AccessChoice onSelect={setEntryRole} onBack={() => setShowAccessChoice(false)} />
   }
   if (!isLoggedIn && !entryRole) {
-    return <LandingPage onBook={() => setEntryRole('patient')} onStaff={() => setShowAccessChoice(true)} />
+    return <LandingPage onBook={() => setEntryRole('patient')} onStaff={() => setShowAccessChoice(true)} onRole={setEntryRole} />
   }
   if (!isLoggedIn && entryRole === 'patient') {
-    return <PublicBooking onBack={() => setEntryRole(null)} existingAppointments={appointments} onBook={appointment => {
-      setAppointments(current => [...current, appointment])
-      if (!patients.some(p => p.email.toLowerCase() === (appointment.email || '').toLowerCase() || p.phone === appointment.phone)) {
-        const id = ++nextId; const name = appointment.patient
-        setPatients(current => [...current, { id, name, initials:getInitials(name), color:AVATAR_COLORS[id % AVATAR_COLORS.length], age:0, phone:appointment.phone || '', email:appointment.email || '', condition:appointment.treatment, doctor:appointment.doctor, status:'Activo', lastVisit:'—' }])
-      }
+    return <PublicBooking onBack={() => setEntryRole(null)} onBook={async appointment => {
+      const response = await fetch('/api/public/appointments', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name: appointment.patient, email: appointment.email, phone: appointment.phone, dni: appointment.dni, date: appointment.date, time: appointment.time, treatment: appointment.treatment, specialist: appointment.doctor, privacyAccepted: appointment.privacyAccepted, website: appointment.website }),
+      })
+      const body = await response.json().catch(() => ({}))
+      if (!response.ok) throw new Error(body.error || 'No se pudo registrar la solicitud.')
+      return { emailSent: body.emailSent === true, appointmentId: body.appointmentId, specialist: body.specialist }
     }} />
   }
   if (!isLoggedIn) return <LoginPage role={entryRole as Role} onLogin={handleLogin} onBack={() => setEntryRole(null)} />
 
   const today = new Date().toISOString().slice(0, 10)
+  const doctorNames = users.filter(u => /fisioterapeuta|therapist/i.test(u.role) && u.status === 'Activo').map(u => u.name)
   const roleAppointments = userRole === 'therapist' ? appointments.filter(appointment => appointment.doctor === userName) : appointments
   const todayAppointments = roleAppointments.filter(appointment => !appointment.date || appointment.date === today)
 
   const pageContent: Record<Page, React.ReactNode> = {
     login: null,
     inicio: <InicioPag appointments={todayAppointments} onNav={setPage} role={userRole} />,
-    agenda: <AgendaPag data={roleAppointments} setData={setAppointments} patients={patients} />,
-    pacientes: <PacientesPag data={patients} setData={setPatients} />,
-    historial: <HistorialPag data={history} setData={setHistory} patients={patients} />,
+    agenda: <AgendaPag data={roleAppointments} setData={setAppointments} patients={patients} doctorNames={doctorNames} readOnly={userRole === 'therapist'} />,
+    pacientes: <PacientesPag data={patients} setData={setPatients} doctorNames={doctorNames} readOnly={userRole === 'therapist'} />,
+    historial: <ClinicalRecordsPage />,
     pagos: <PagosPag data={payments} setData={setPayments} patients={patients} />,
     reportes: <ReportesPag role={userRole} appointments={appointments} payments={payments} patients={patients} />,
     usuarios: <UsuariosPag role={userRole} data={users} setData={setUsers} />,
@@ -1708,9 +1963,11 @@ export default function App() {
     <>
     {isLocked && <LockScreen userName={userName} userEmail={userEmail} userRole={userRole} onUnlock={() => setIsLocked(false)} onLogout={handleLogout} />}
     <div aria-hidden={isLocked} style={{ display:'flex', minHeight:'100vh', background:'#f0f4f1', visibility: isLocked ? 'hidden' : 'visible' }}>
-      <Sidebar active={page} onNav={setPage} role={userRole} />
-      <main style={{ marginLeft:208, flex:1, padding:'28px 32px', minHeight:'100vh', maxWidth:'calc(100vw - 208px)' }}>
-        <div style={{ display:'flex', alignItems:'center', justifyContent:'flex-end', marginBottom:24, gap:12 }}>
+      <button className="mobile-nav-toggle" onClick={() => setMenuOpen(v => !v)} aria-label="Abrir menú">{menuOpen ? '✕' : '☰'}</button>
+      {menuOpen && <div className="app-backdrop" onClick={() => setMenuOpen(false)} />}
+      <Sidebar active={page} onNav={(p) => { setPage(p); setMenuOpen(false) }} role={userRole} open={menuOpen} />
+      <main className="app-main" style={{ marginLeft:208, flex:1, padding:'28px 32px', minHeight:'100vh', maxWidth:'calc(100vw - 208px)' }}>
+        <div className="app-topbar" style={{ display:'flex', alignItems:'center', justifyContent:'flex-end', marginBottom:24, gap:12 }}>
           <div style={{ display:'flex', alignItems:'center', gap:8 }}>
             <span title="Estado de sincronización" style={{ fontSize:11, color: estadoNoco.includes('Error') || estadoNoco.includes('No se') ? '#b45309' : '#6b8c78', background:'#e8f5ee', padding:'5px 9px', borderRadius:12 }}>{estadoNoco}</span>
             {userRole === 'admin' && (
@@ -1739,7 +1996,7 @@ export default function App() {
           </button>
         </div>
         {pageContent[page]}
-        <footer style={{ marginTop:48, paddingTop:20, borderTop:'1px solid #e2ebe5', display:'flex', justifyContent:'space-between', fontSize:12, color:'#9ca3af' }}>
+        <footer className="app-footer" style={{ marginTop:48, paddingTop:20, borderTop:'1px solid #e2ebe5', display:'flex', justifyContent:'space-between', fontSize:12, color:'#9ca3af' }}>
           <span>© 2026 FootFisio · Sistema académico conectado a NocoDB</span>
           <span>Hecho con cuidado, cada día.</span>
         </footer>
