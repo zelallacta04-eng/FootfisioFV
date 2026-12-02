@@ -24,6 +24,11 @@ export class ClinicController {
         if (method === 'DELETE' && id) return response(200, { data: await this.service.deletePatient(id) })
       }
       if (resource === 'appointments') {
+        // Cierre automático de solicitudes vencidas (lo dispara el panel de recepción/administración al cargar).
+        if (parts[1] === 'close-expired' && method === 'POST') {
+          if (!['admin','receptionist'].includes(user.role)) return response(403, { error: 'Tu perfil no puede cerrar solicitudes vencidas.' })
+          return response(200, { data: await this.service.closeExpiredRequests() })
+        }
         // El fisioterapeuta consulta y edita SUS citas (vinculadas por el correo de su cuenta); no crea ni elimina.
         if (user.role === 'therapist' && method === 'GET' && !id) return response(200, { data: await this.service.listAppointmentsForSpecialist(user.email) })
         if (user.role === 'therapist' && method === 'PATCH' && id) {

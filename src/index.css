@@ -375,3 +375,20 @@ img, svg, video { max-width: 100%; }
 .role-staff button:hover { background:rgba(255,255,255,.12); }
 .role-patient:focus-visible,.role-staff button:focus-visible { outline:2px solid #fff; outline-offset:2px; }
 @media(max-width:650px){ .role-bar-inner { padding:10px 16px; } .role-patient small { display:none; } .role-staff span { width:100%; margin:0 0 2px; } .role-staff button { padding:6px 11px; } }
+
+.badge-noasistio {
+  background: #ede9fe;
+  color: #5b21b6;
+  padding: 3px 10px;
+  border-radius: 20px;
+  font-size: 12px;
+  font-weight: 600;
+}
+.badge-porcerrar {
+  background: #ffedd5;
+  color: #9a3412;
+  padding: 3px 10px;
+  border-radius: 20px;
+  font-size: 12px;
+  font-weight: 600;
+}

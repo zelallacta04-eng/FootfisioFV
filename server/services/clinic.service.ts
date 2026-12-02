@@ -60,6 +60,22 @@ export class ClinicService {
     if (!(await this.patients.get(id))) throw new Error('Paciente no encontrado.')
     await this.patients.delete(id); return { id, deleted: true }
   }
+  // Solicitudes "En espera" que nadie respondió y cuya hora ya terminó: se cancelan solas.
+  // Se escribe directo en la tabla (sin notifyStatus) para NO enviar correo al paciente por una cita que ya pasó.
+  async closeExpiredRequests(now: Date = new Date()) {
+    const rows = await this.appointments.list()
+    let closed = 0
+    for (const row of rows) {
+      if (String(row.fields.Estado) !== 'En espera') continue
+      const start = new Date(String(row.fields['Fecha y hora']))
+      if (Number.isNaN(start.getTime())) continue
+      const seconds = Number(row.fields.Duración) > 0 ? Number(row.fields.Duración) : 3600
+      if (start.getTime() + seconds * 1000 > now.getTime()) continue
+      await this.appointments.update(row.id, { Estado: 'Cancelada' })
+      closed++
+    }
+    return { closed }
+  }
   async listAppointments() { return (await this.appointments.list()).map(r => ({ id: r.id, ...r.fields })) }
     async listAppointmentsForSpecialist(email: string) {
     const mail = clean(email).toLowerCase()
@@ -109,7 +125,7 @@ export class ClinicService {
     if (input.fechaHora !== undefined) { const d = new Date(input.fechaHora); if (Number.isNaN(d.getTime())) throw new Error('Fecha inválida.'); fields['Fecha y hora'] = d.toISOString() }
     if (input.duracionMinutos !== undefined) { if (!Number.isInteger(input.duracionMinutos) || input.duracionMinutos < 15 || input.duracionMinutos > 240) throw new Error('Duración inválida.'); fields.Duración = input.duracionMinutos * 60 }
     if (input.motivo !== undefined) { const v = clean(input.motivo); if (v.length < 3 || v.length > 300) throw new Error('Motivo inválido.'); fields.Motivo = v }
-    if (input.estado !== undefined) { if (!['Pendiente','Confirmada','Cancelada','Completada','En espera','Programada'].includes(input.estado)) throw new Error('Estado inválido.'); fields.Estado = input.estado }
+    if (input.estado !== undefined) { if (!['Pendiente','Confirmada','Cancelada','Completada','En espera','Programada','No asistió'].includes(input.estado)) throw new Error('Estado inválido.'); fields.Estado = input.estado }
     if (!Object.keys(fields).length) throw new Error('No hay campos para actualizar.')
     await this.appointments.update(id, fields)
     // Solo en el cambio real de estado: guardar de nuevo una cita ya confirmada no reenvía el correo.

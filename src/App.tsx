@@ -8,7 +8,7 @@ type Page = 'login' | 'inicio' | 'agenda' | 'pacientes' | 'historial' | 'pagos' 
 type Role = 'admin' | 'therapist' | 'receptionist'
 type EntryRole = 'patient' | Role
 type LoginState = 'idle' | 'success' | 'wrong-password' | 'user-not-found' | 'locked' | 'unavailable'
-type AppointmentStatus = 'Atendida' | 'Confirmada' | 'En espera' | 'Cancelada'
+type AppointmentStatus = 'Atendida' | 'Confirmada' | 'En espera' | 'Cancelada' | 'No asistió'
 type PaymentStatus = 'Pagado' | 'Pendiente' | 'Vencido'
 type ActiveStatus = 'Activo' | 'Inactivo'
 
@@ -178,7 +178,7 @@ function StatCard({ icon, label, value, sub, iconBg }: { icon: React.ReactNode; 
 function StatusBadge({ status }: { status: string }) {
   const cls: Record<string, string> = {
     'Atendida':'badge-atendida','Confirmada':'badge-confirmada','En espera':'badge-espera',
-    'Cancelada':'badge-cancelada','Pagado':'badge-pagado','Pendiente':'badge-pendiente',
+    'Cancelada':'badge-cancelada','No asistió':'badge-noasistio','Por cerrar':'badge-porcerrar','Pagado':'badge-pagado','Pendiente':'badge-pendiente',
     'Vencido':'badge-vencido','Activo':'badge-activo','Inactivo':'badge-inactivo'
   }
   return <span className={cls[status] || 'badge-confirmada'}>{status}</span>
@@ -281,7 +281,7 @@ function AppointmentForm({ initial, patientNames, doctorNames = [], onSave, onCl
           </FormField>
           <FormField label="Estado">
             <select value={form.status} onChange={e => set('status', e.target.value)}>
-              {(['Confirmada','En espera','Atendida','Cancelada'] as AppointmentStatus[]).map(s => <option key={s}>{s}</option>)}
+              {(['Confirmada','En espera','Atendida','No asistió','Cancelada'] as AppointmentStatus[]).map(s => <option key={s}>{s}</option>)}
             </select>
           </FormField>
         </FormRow>
@@ -987,6 +987,19 @@ const limaToday = () => new Date(Date.now() - 5 * 3600 * 1000).toISOString().sli
 // Compara nombres de especialistas ignorando "Dr./Dra.", tildes y mayúsculas ("Dra. Elena Ruiz" = "Elena Ruiz").
 const normDoctor = (n: string) => (n || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/^\s*dra?\.?\s+/i, '').replace(/\s+/g, ' ').trim().toLowerCase()
 const sameDoctor = (a: string, b: string) => normDoctor(a) !== '' && normDoctor(a) === normDoctor(b)
+<<<<<<< HEAD
+=======
+// "Por cerrar": cita confirmada cuya hora ya terminó y nadie marcó como Atendida o No asistió.
+// No se guarda: se calcula, así no hay nada que sincronizar ni que se desactualice.
+const porCerrar = (a: { status: string; date?: string; time: string; duration: string }, ahora: Date = new Date()) => {
+  if (a.status !== 'Confirmada') return false
+  const [h, m] = (a.time || '00:00').split(':').map(Number)
+  const minutos = (h || 0) * 60 + (m || 0) + (parseInt(a.duration) || 50)
+  const finComoLima = Date.parse(`${a.date || limaToday()}T00:00:00Z`) + minutos * 60000   // hora de Lima escrita como UTC
+  return finComoLima <= ahora.getTime() - 5 * 3600 * 1000
+}
+const estadoVisible = (a: Appointment) => porCerrar(a) ? 'Por cerrar' : a.status
+>>>>>>> ac120dc (Actualizar archivos FootFisio1.1)
 const MESES_CORTOS = ['Ene','Feb','Mar','Abr','May','Jun','Jul','Ago','Sep','Oct','Nov','Dic']
 // Descarga un CSV que Excel abre bien (UTF-8). Los textos que empiezan con = + - @ se neutralizan
 // para que nadie pueda colar fórmulas desde el formulario público de citas.
@@ -1247,7 +1260,11 @@ function PublicBooking({ onBack, onBook }: { onBack: () => void; onBook: (appoin
 
 // ─── Inicio ────────────────────────────────────────────────────────────────
 
+<<<<<<< HEAD
 function InicioPag({ appointments, onNav, role, pendingRequests = 0, urgentRequests = 0 }: { appointments: Appointment[]; onNav: (p: Page) => void; role: Role; pendingRequests?: number; urgentRequests?: number }) {
+=======
+function InicioPag({ appointments, onNav, role, pendingRequests = 0, urgentRequests = 0, unclosedCount = 0 }: { appointments: Appointment[]; onNav: (p: Page) => void; role: Role; pendingRequests?: number; urgentRequests?: number; unclosedCount?: number }) {
+>>>>>>> ac120dc (Actualizar archivos FootFisio1.1)
   const today = new Date().toLocaleDateString('es-PE', { day:'numeric', month:'long', year:'numeric' })
   const pending = appointments.filter(a => a.status === 'En espera').length
   const confirmed = appointments.filter(a => a.status === 'Confirmada' || a.status === 'En espera').length
@@ -1272,6 +1289,15 @@ function InicioPag({ appointments, onNav, role, pendingRequests = 0, urgentReque
           <span style={{ display:'flex', alignItems:'center', gap:6, fontWeight:600 }}>Revisar <Ic.Arrow /></span>
         </button>
       )}
+<<<<<<< HEAD
+=======
+      {unclosedCount > 0 && (
+        <button onClick={() => onNav('agenda')} style={{ display:'flex', alignItems:'center', justifyContent:'space-between', gap:12, width:'100%', marginBottom:24, padding:'14px 18px', border:'1.5px solid #fed7aa', background:'#fff7ed', borderRadius:12, cursor:'pointer', fontFamily:'Inter', fontSize:14, color:'#9a3412', textAlign:'left' }}>
+          <span><strong>{unclosedCount}</strong> {unclosedCount === 1 ? 'cita ya terminó y falta cerrarla' : 'citas ya terminaron y falta cerrarlas'} (Atendida / No asistió)</span>
+          <span style={{ display:'flex', alignItems:'center', gap:6, fontWeight:600, whiteSpace:'nowrap' }}>Cerrar <Ic.Arrow /></span>
+        </button>
+      )}
+>>>>>>> ac120dc (Actualizar archivos FootFisio1.1)
       {urgentRequests > 0 && role !== 'therapist' && (
         <button onClick={() => onNav('agenda')} style={{ display:'flex', alignItems:'center', justifyContent:'space-between', gap:12, width:'100%', marginBottom:24, padding:'14px 18px', border:'1.5px solid #fecaca', background:'#fef2f2', borderRadius:12, cursor:'pointer', fontFamily:'Inter', fontSize:14, color:'#991b1b', textAlign:'left' }}>
           <span><strong>{urgentRequests}</strong> {urgentRequests === 1 ? 'solicitud sigue en espera' : 'solicitudes siguen en espera'} y su fecha es hoy o ya pasó: confirma o cancela para no dejar al paciente sin respuesta</span>
@@ -1362,9 +1388,20 @@ function AgendaPag({ data, setData, patients, doctorNames = [], readOnly = false
     return periodo === 'Todas' ? true : periodo === 'Hoy' ? f === hoy : periodo === 'Próximas' ? f > hoy : f < hoy
   }
   const filtered = data
+<<<<<<< HEAD
     .filter(a => filter === 'Todas' || a.status === filter)
     .filter(enPeriodo)
     .sort((a, b) => `${a.date || hoy}${a.time}`.localeCompare(`${b.date || hoy}${b.time}`) * (periodo === 'Pasadas' ? -1 : 1))
+=======
+    .filter(a => filter === 'Todas' || estadoVisible(a) === filter)
+    .filter(enPeriodo)
+    .sort((a, b) => `${a.date || hoy}${a.time}`.localeCompare(`${b.date || hoy}${b.time}`) * (periodo === 'Pasadas' ? -1 : 1))
+  const sinCerrar = data.filter(a => porCerrar(a)).length
+  const marcarNoAsistio = (a: Appointment) => {
+    if (!window.confirm(`¿Registrar que ${a.patient} no asistió a su cita de las ${a.time}?`)) return
+    setData(d => d.map(x => x.id === a.id ? { ...x, status: 'No asistió' } : x))
+  }
+>>>>>>> ac120dc (Actualizar archivos FootFisio1.1)
   const marcarAtendida = (a: Appointment) => {
     if (!window.confirm(`¿Marcar la cita de ${a.patient} como atendida?`)) return
     setData(d => d.map(x => x.id === a.id ? { ...x, status: 'Atendida' } : x))
@@ -1384,6 +1421,12 @@ function AgendaPag({ data, setData, patients, doctorNames = [], readOnly = false
     <div>
       <PageHeader title="Agenda" sub="Gestiona todas tus citas del día"
         action={readOnly ? undefined : <button className="btn-primary" style={{ display:'flex', alignItems:'center', gap:8 }} onClick={() => setModal('add')}><Ic.Plus /> Nueva cita</button>} />
+      {sinCerrar > 0 && (
+        <button onClick={() => { setPeriodo('Todas'); setFilter('Por cerrar') }} style={{ display:'flex', alignItems:'center', justifyContent:'space-between', gap:12, width:'100%', marginBottom:20, padding:'14px 18px', border:'1.5px solid #fed7aa', background:'#fff7ed', borderRadius:12, cursor:'pointer', fontFamily:'Inter', fontSize:14, color:'#9a3412', textAlign:'left' }}>
+          <span><strong>{sinCerrar}</strong> {sinCerrar === 1 ? 'cita ya terminó' : 'citas ya terminaron'} y falta cerrarla: marca <strong>Atendida</strong> o <strong>No asistió</strong></span>
+          <span style={{ fontWeight:600, whiteSpace:'nowrap' }}>Ver →</span>
+        </button>
+      )}
       {pendientes.length > 0 && (
         <div style={{ marginBottom:20 }}>
           <Card>
@@ -1431,7 +1474,7 @@ function AgendaPag({ data, setData, patients, doctorNames = [], readOnly = false
           {!readOnly && <button className="btn-secondary" style={{ marginLeft:'auto', padding:'7px 14px', fontSize:13 }} onClick={exportarAgenda} disabled={filtered.length === 0}>Exportar a Excel (CSV)</button>}
         </div>
         <div style={{ display:'flex', gap:8, marginBottom:20, flexWrap:'wrap' }}>
-          {['Todas','Confirmada','En espera','Atendida','Cancelada'].map(s => (
+          {['Todas','Por cerrar','Confirmada','En espera','Atendida','No asistió','Cancelada'].map(s => (
             <button key={s} onClick={() => setFilter(s)} style={{ padding:'7px 16px', borderRadius:20, border:filter===s?'none':'1.5px solid #e2ebe5', background:filter===s?'#2d6a4f':'white', color:filter===s?'white':'#6b8c78', fontFamily:'Inter', fontSize:13, fontWeight:filter===s?600:400, cursor:'pointer', transition:'all 0.15s' }}>{s}</button>
           ))}
         </div>
@@ -1446,8 +1489,14 @@ function AgendaPag({ data, setData, patients, doctorNames = [], readOnly = false
                 <td style={{ color:'#6b8c78' }}>{a.treatment}</td>
                 <td style={{ color:'#6b8c78' }}>{a.doctor}</td>
                 <td style={{ color:'#6b8c78' }}>{a.duration}</td>
+<<<<<<< HEAD
                 <td><StatusBadge status={a.status} /></td>
                 <td><div style={{ display:'flex', alignItems:'center', gap:8, justifyContent:'flex-end', flexWrap:'wrap' }}>
+=======
+                <td><StatusBadge status={estadoVisible(a)} /></td>
+                <td><div style={{ display:'flex', alignItems:'center', gap:8, justifyContent:'flex-end', flexWrap:'wrap' }}>
+                  {porCerrar(a) && <button className="btn-secondary" style={{ padding:'5px 10px', fontSize:12, whiteSpace:'nowrap' }} onClick={() => marcarNoAsistio(a)}>No asistió</button>}
+>>>>>>> ac120dc (Actualizar archivos FootFisio1.1)
                   {a.status === 'Confirmada' && <button className="btn-secondary" style={{ padding:'5px 10px', fontSize:12, whiteSpace:'nowrap' }} onClick={() => marcarAtendida(a)}>✓ Atendida</button>}
                   {onOpenHistorial && <button className="btn-secondary" style={{ padding:'5px 10px', fontSize:12, whiteSpace:'nowrap' }} onClick={() => onOpenHistorial(a.patient)}>Historial</button>}
                   <RowActions onEdit={() => setModal(a)} onDelete={readOnly ? undefined : () => setDeleting(a)} />
@@ -1643,9 +1692,13 @@ function ReportesPag({ role, appointments, payments, patients, doctorNames = [] 
   })
   const maxC = Math.max(1, ...bars.map(b => b.citas))
   const maxI = Math.max(1, ...bars.map(b => b.ingresos))
+<<<<<<< HEAD
   const statusDist = (['Atendida','Confirmada','En espera','Cancelada'] as AppointmentStatus[]).map(s => ({
+=======
+  const statusDist = (['Atendida','Confirmada','En espera','No asistió','Cancelada'] as AppointmentStatus[]).map(s => ({
+>>>>>>> ac120dc (Actualizar archivos FootFisio1.1)
     s, n: filteredAppts.filter(a => a.status===s).length,
-    color: s==='Atendida'?'#10b981':s==='Confirmada'?'#3b82f6':s==='En espera'?'#f59e0b':'#ef4444'
+    color: s==='Atendida'?'#10b981':s==='Confirmada'?'#3b82f6':s==='En espera'?'#f59e0b':s==='No asistió'?'#8b5cf6':'#ef4444'
   }))
   const total = statusDist.reduce((s,x)=>s+x.n,0)||1
   const exportarReporte = () => {
@@ -1689,7 +1742,11 @@ function ReportesPag({ role, appointments, payments, patients, doctorNames = [] 
         <StatCard icon={<Ic.Calendar />} label="Total citas" value={String(filteredAppts.length)} sub="Filtradas por especialista" iconBg="#e8f5ee" />
         <StatCard icon={<Ic.Users />} label="Pacientes activos" value={String(patients.filter(p=>p.status==='Activo').length)} sub="En seguimiento" iconBg="#e0f2fe" />
         <StatCard icon={<Ic.Card />} label="Ingresos cobrados" value={`S/ ${payments.filter(p=>p.status==='Pagado').reduce((s,p)=>s+p.amount,0)}`} sub="Pagos con estado Pagado" iconBg="#ede9fe" />
+<<<<<<< HEAD
         <StatCard icon={<Ic.Check />} label="Tasa de atención" value={`${Math.round((filteredAppts.filter(a=>a.status==='Atendida').length/Math.max(filteredAppts.length,1))*100)}%`} sub="Citas completadas (filtro actual)" iconBg="#d1fae5" />
+=======
+        <StatCard icon={<Ic.Check />} label="Tasa de atención" value={`${Math.round((filteredAppts.filter(a=>a.status==='Atendida').length/Math.max(filteredAppts.length,1))*100)}%`} sub={`${filteredAppts.filter(a=>a.status==='No asistió').length} no asistieron`} iconBg="#d1fae5" />
+>>>>>>> ac120dc (Actualizar archivos FootFisio1.1)
       </div>
 
       <div className="two-col" style={{ display:'grid', gridTemplateColumns:'1fr 1fr', gap:20, marginBottom:20 }}>
@@ -2087,7 +2144,11 @@ export default function App() {
 
   const pageContent: Record<Page, React.ReactNode> = {
     login: null,
+<<<<<<< HEAD
     inicio: <InicioPag appointments={todayAppointments} onNav={setPage} role={userRole} pendingRequests={roleAppointments.filter(a => a.status === 'En espera').length} urgentRequests={urgentRequests} />,
+=======
+    inicio: <InicioPag appointments={todayAppointments} onNav={setPage} role={userRole} pendingRequests={roleAppointments.filter(a => a.status === 'En espera').length} urgentRequests={urgentRequests} unclosedCount={roleAppointments.filter(a => porCerrar(a)).length} />,
+>>>>>>> ac120dc (Actualizar archivos FootFisio1.1)
     agenda: <AgendaPag data={roleAppointments} setData={setAppointments} patients={patients} doctorNames={doctorNames} readOnly={userRole === 'therapist'} onOpenHistorial={userRole === 'receptionist' ? undefined : abrirHistorial} />,
     pacientes: <PacientesPag data={visiblePatients} setData={setPatients} doctorNames={doctorNames} readOnly={userRole === 'therapist'} />,
     historial: <ClinicalRecordsPage focusPatient={historialFoco} />,

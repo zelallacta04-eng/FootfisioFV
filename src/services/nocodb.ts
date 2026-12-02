@@ -465,6 +465,12 @@ export async function cargarTodo(
 
   if (role === 'admin') await resolverTablas()
 
+  // Cierra solas las solicitudes "En espera" cuya hora ya pasó (sin avisar al paciente).
+  // Si falla, no debe impedir que el panel cargue.
+  if (role === 'admin' || role === 'receptionist') {
+    try { await clinicaRequest('appointments/close-expired', { method: 'POST' }) } catch { /* se reintenta en la próxima carga */ }
+  }
+
   const filas = {} as Record<Modulo, any[]>
 
   // Cada rol consulta solamente las tablas permitidas.
