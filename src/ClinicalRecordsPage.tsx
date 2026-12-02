@@ -11,7 +11,7 @@ const request = async (path:string, init?:RequestInit) => {
 }
 const inputStyle:React.CSSProperties={width:'100%',padding:'10px 12px',border:'1px solid #d7e2da',borderRadius:9,font:'inherit',boxSizing:'border-box',background:'#fff'}
 const labelStyle:React.CSSProperties={display:'grid',gap:6,fontSize:13,color:'#385344',fontWeight:600}
-export default function ClinicalRecordsPage(){
+export default function ClinicalRecordsPage({ focusPatient = '' }: { focusPatient?: string } = {}){
   const [patients,setPatients]=useState<Patient[]>([]),[records,setRecords]=useState<RecordItem[]>([]),[selected,setSelected]=useState<number|null>(null)
   const [evaluations,setEvaluations]=useState<Item[]>([]),[progress,setProgress]=useState<Item[]>([])
   const [error,setError]=useState(''),[busy,setBusy]=useState(false),[tab,setTab]=useState<'record'|'evaluation'|'progress'>('record')
@@ -20,6 +20,18 @@ export default function ClinicalRecordsPage(){
   const [session,setSession]=useState({numeroSesion:'1',intervencion:'',respuestaPaciente:'',evaDolor:'',recomendaciones:''})
   const refresh=async()=>{const [p,r]=await Promise.all([request('patients'),request('records')]);setPatients(p);setRecords(r)}
   useEffect(()=>{refresh().catch(e=>setError(e.message))},[])
+  // Si se llega desde una cita: abre el expediente de ese paciente, o deja listo el formulario para crearlo.
+  const [enfocado,setEnfocado]=useState('')
+  useEffect(()=>{
+    if(!focusPatient||enfocado===focusPatient||!patients.length) return
+    const limpio=(t:string)=>t.normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/\s+/g,' ').trim().toLowerCase()
+    const paciente=patients.find(x=>limpio(`${x.Nombres||x.nombres||''} ${x.Apellidos||x.apellidos||''}`)===limpio(focusPatient))
+    setEnfocado(focusPatient)
+    if(!paciente) return
+    const expediente=records.find(r=>Number((Array.isArray(r.Paciente)?r.Paciente[0]:r.Paciente)?.id || r.Paciente)===paciente.id)
+    if(expediente){setSelected(expediente.id);setTab('record')}
+    else{setSelected(null);setForm(f=>({...f,pacienteId:String(paciente.id)}))}
+  },[focusPatient,patients,records,enfocado])
   useEffect(()=>{if(!selected){setEvaluations([]);setProgress([]);return} Promise.all([request(`evaluations?historiaId=${selected}`),request(`progress?historiaId=${selected}`)]).then(([e,p])=>{setEvaluations(e);setProgress(p)}).catch(e=>setError(e.message))},[selected])
   const patientId=(record:RecordItem)=>Number((Array.isArray(record.Paciente)?record.Paciente[0]:record.Paciente)?.id || record.Paciente)
   const patientName=(id:number)=>{const p=patients.find(x=>x.id===id);return p?`${p.Nombres||p.nombres||''} ${p.Apellidos||p.apellidos||''}`.trim():`Paciente #${id}`}
