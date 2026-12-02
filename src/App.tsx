@@ -606,7 +606,6 @@ const NAV_ITEMS = [
   { id:'reportes', label:'Reportes', icon: Ic.Bar, roles: ['admin'], adminOnly: true },
   { id:'usuarios', label:'Usuarios', icon: Ic.User, roles: ['admin'], adminOnly: true },
   { id:'secuencias', label:'Secuencias', icon: Ic.List, roles: ['admin','therapist'] },
-  { id:'arquitectura', label:'Arquitectura de software', icon: Ic.Settings, roles: ['admin'], adminOnly: true },
 ]
 
 function Sidebar({ active, onNav, role, open }: { active: Page; onNav: (p: Page) => void; role: Role; open?: boolean }) {
@@ -989,6 +988,21 @@ const limaToday = () => new Date(Date.now() - 5 * 3600 * 1000).toISOString().sli
 const normDoctor = (n: string) => (n || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/^\s*dra?\.?\s+/i, '').replace(/\s+/g, ' ').trim().toLowerCase()
 const sameDoctor = (a: string, b: string) => normDoctor(a) !== '' && normDoctor(a) === normDoctor(b)
 const MESES_CORTOS = ['Ene','Feb','Mar','Abr','May','Jun','Jul','Ago','Sep','Oct','Nov','Dic']
+// Descarga un CSV que Excel abre bien (UTF-8). Los textos que empiezan con = + - @ se neutralizan
+// para que nadie pueda colar fórmulas desde el formulario público de citas.
+const descargarCSV = (nombre: string, filas: (string | number)[][]) => {
+  const esc = (v: string | number) => {
+    let t = String(v ?? '')
+    if (/^[=+\-@\t\r]/.test(t)) t = `'${t}`
+    return /[",\n\r]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t
+  }
+  const csv = '\uFEFF' + filas.map(f => f.map(esc).join(',')).join('\r\n')
+  const url = URL.createObjectURL(new Blob([csv], { type:'text/csv;charset=utf-8' }))
+  const enlace = document.createElement('a')
+  enlace.href = url; enlace.download = nombre
+  document.body.appendChild(enlace); enlace.click(); enlace.remove()
+  URL.revokeObjectURL(url)
+}
 const isSunday = (date: string) => new Date(`${date}T12:00:00-05:00`).getUTCDay() === 0
 const icsEscape = (text: string) => text.replace(/[\\;,]/g, m => `\\${m}`)
 function downloadCalendar(date: string, time: string, specialist: string, treatment: string) {
@@ -1233,7 +1247,7 @@ function PublicBooking({ onBack, onBook }: { onBack: () => void; onBook: (appoin
 
 // ─── Inicio ────────────────────────────────────────────────────────────────
 
-function InicioPag({ appointments, onNav, role, pendingRequests = 0 }: { appointments: Appointment[]; onNav: (p: Page) => void; role: Role; pendingRequests?: number }) {
+function InicioPag({ appointments, onNav, role, pendingRequests = 0, urgentRequests = 0 }: { appointments: Appointment[]; onNav: (p: Page) => void; role: Role; pendingRequests?: number; urgentRequests?: number }) {
   const today = new Date().toLocaleDateString('es-PE', { day:'numeric', month:'long', year:'numeric' })
   const pending = appointments.filter(a => a.status === 'En espera').length
   const confirmed = appointments.filter(a => a.status === 'Confirmada' || a.status === 'En espera').length
@@ -1256,6 +1270,12 @@ function InicioPag({ appointments, onNav, role, pendingRequests = 0 }: { appoint
         <button onClick={() => onNav('agenda')} style={{ display:'flex', alignItems:'center', justifyContent:'space-between', gap:12, width:'100%', marginBottom:24, padding:'14px 18px', border:'1.5px solid #fde68a', background:'#fffbeb', borderRadius:12, cursor:'pointer', fontFamily:'Inter', fontSize:14, color:'#92400e', textAlign:'left' }}>
           <span><strong>{pendingRequests}</strong> {pendingRequests === 1 ? 'solicitud de cita espera' : 'solicitudes de cita esperan'} confirmación</span>
           <span style={{ display:'flex', alignItems:'center', gap:6, fontWeight:600 }}>Revisar <Ic.Arrow /></span>
+        </button>
+      )}
+      {urgentRequests > 0 && role !== 'therapist' && (
+        <button onClick={() => onNav('agenda')} style={{ display:'flex', alignItems:'center', justifyContent:'space-between', gap:12, width:'100%', marginBottom:24, padding:'14px 18px', border:'1.5px solid #fecaca', background:'#fef2f2', borderRadius:12, cursor:'pointer', fontFamily:'Inter', fontSize:14, color:'#991b1b', textAlign:'left' }}>
+          <span><strong>{urgentRequests}</strong> {urgentRequests === 1 ? 'solicitud sigue en espera' : 'solicitudes siguen en espera'} y su fecha es hoy o ya pasó: confirma o cancela para no dejar al paciente sin respuesta</span>
+          <span style={{ display:'flex', alignItems:'center', gap:6, fontWeight:600, whiteSpace:'nowrap' }}>Atender <Ic.Arrow /></span>
         </button>
       )}
       <div style={{ display:'flex', alignItems:'center', justifyContent:'space-between', marginBottom:20 }}>
@@ -1329,12 +1349,30 @@ function InicioPag({ appointments, onNav, role, pendingRequests = 0 }: { appoint
 
 // ─── Agenda ────────────────────────────────────────────────────────────────
 
-function AgendaPag({ data, setData, patients, doctorNames = [], readOnly = false }: { data: Appointment[]; setData: React.Dispatch<React.SetStateAction<Appointment[]>>; patients: Patient[]; doctorNames?: string[]; readOnly?: boolean }) {
+function AgendaPag({ data, setData, patients, doctorNames = [], readOnly = false, onOpenHistorial }: { data: Appointment[]; setData: React.Dispatch<React.SetStateAction<Appointment[]>>; patients: Patient[]; doctorNames?: string[]; readOnly?: boolean; onOpenHistorial?: (patient: string) => void }) {
   const [filter, setFilter] = useState('Todas')
+  // El terapeuta abre la agenda en "Hoy"; recepción y administración ven todas las citas.
+  const [periodo, setPeriodo] = useState<'Hoy' | 'Próximas' | 'Pasadas' | 'Todas'>(readOnly ? 'Hoy' : 'Todas')
   const [modal, setModal] = useState<null | 'add' | Appointment>(null)
   const [deleting, setDeleting] = useState<Appointment | null>(null)
   const patientNames = patients.map(p => p.name)
-  const filtered = filter==='Todas' ? data : data.filter(a => a.status===filter)
+  const hoy = limaToday()
+  const enPeriodo = (a: Appointment) => {
+    const f = a.date || hoy
+    return periodo === 'Todas' ? true : periodo === 'Hoy' ? f === hoy : periodo === 'Próximas' ? f > hoy : f < hoy
+  }
+  const filtered = data
+    .filter(a => filter === 'Todas' || a.status === filter)
+    .filter(enPeriodo)
+    .sort((a, b) => `${a.date || hoy}${a.time}`.localeCompare(`${b.date || hoy}${b.time}`) * (periodo === 'Pasadas' ? -1 : 1))
+  const marcarAtendida = (a: Appointment) => {
+    if (!window.confirm(`¿Marcar la cita de ${a.patient} como atendida?`)) return
+    setData(d => d.map(x => x.id === a.id ? { ...x, status: 'Atendida' } : x))
+  }
+  const exportarAgenda = () => descargarCSV(`agenda-${hoy}.csv`, [
+    ['Fecha', 'Hora', 'Paciente', 'Teléfono', 'Tratamiento', 'Especialista', 'Duración', 'Estado'],
+    ...filtered.map(a => [a.date || hoy, a.time, a.patient, a.phone || '', a.treatment, a.doctor, a.duration, a.status]),
+  ])
   const save = (a: Appointment) => setData(d => a.id && d.find(x => x.id===a.id) ? d.map(x => x.id===a.id ? a : x) : [...d, a])
   const pendientes = readOnly ? [] : data.filter(a => a.status === 'En espera').sort((a, b) => `${a.date ?? ''}${a.time}`.localeCompare(`${b.date ?? ''}${b.time}`))
   const decidir = (a: Appointment, status: 'Confirmada' | 'Cancelada') => {
@@ -1386,6 +1424,12 @@ function AgendaPag({ data, setData, patients, doctorNames = [], readOnly = false
         </div>
       )}
       <Card>
+        <div style={{ display:'flex', gap:8, marginBottom:12, flexWrap:'wrap', alignItems:'center' }}>
+          {(['Hoy','Próximas','Pasadas','Todas'] as const).map(pr => (
+            <button key={pr} onClick={() => setPeriodo(pr)} style={{ padding:'7px 16px', borderRadius:8, border:periodo===pr?'1.5px solid #2d6a4f':'1.5px solid #e2ebe5', background:periodo===pr?'#e8f5ee':'white', color:periodo===pr?'#2d6a4f':'#6b8c78', fontFamily:'Inter', fontSize:13, fontWeight:periodo===pr?700:500, cursor:'pointer' }}>{pr}</button>
+          ))}
+          {!readOnly && <button className="btn-secondary" style={{ marginLeft:'auto', padding:'7px 14px', fontSize:13 }} onClick={exportarAgenda} disabled={filtered.length === 0}>Exportar a Excel (CSV)</button>}
+        </div>
         <div style={{ display:'flex', gap:8, marginBottom:20, flexWrap:'wrap' }}>
           {['Todas','Confirmada','En espera','Atendida','Cancelada'].map(s => (
             <button key={s} onClick={() => setFilter(s)} style={{ padding:'7px 16px', borderRadius:20, border:filter===s?'none':'1.5px solid #e2ebe5', background:filter===s?'#2d6a4f':'white', color:filter===s?'white':'#6b8c78', fontFamily:'Inter', fontSize:13, fontWeight:filter===s?600:400, cursor:'pointer', transition:'all 0.15s' }}>{s}</button>
@@ -1403,12 +1447,16 @@ function AgendaPag({ data, setData, patients, doctorNames = [], readOnly = false
                 <td style={{ color:'#6b8c78' }}>{a.doctor}</td>
                 <td style={{ color:'#6b8c78' }}>{a.duration}</td>
                 <td><StatusBadge status={a.status} /></td>
-                <td><RowActions onEdit={() => setModal(a)} onDelete={readOnly ? undefined : () => setDeleting(a)} /></td>
+                <td><div style={{ display:'flex', alignItems:'center', gap:8, justifyContent:'flex-end', flexWrap:'wrap' }}>
+                  {a.status === 'Confirmada' && <button className="btn-secondary" style={{ padding:'5px 10px', fontSize:12, whiteSpace:'nowrap' }} onClick={() => marcarAtendida(a)}>✓ Atendida</button>}
+                  {onOpenHistorial && <button className="btn-secondary" style={{ padding:'5px 10px', fontSize:12, whiteSpace:'nowrap' }} onClick={() => onOpenHistorial(a.patient)}>Historial</button>}
+                  <RowActions onEdit={() => setModal(a)} onDelete={readOnly ? undefined : () => setDeleting(a)} />
+                </div></td>
               </tr>
             ))}
           </tbody>
         </table></div>
-        {filtered.length===0 && <div style={{ textAlign:'center', color:'#9ca3af', padding:'40px 0', fontSize:14 }}>No hay citas con ese estado</div>}
+        {filtered.length===0 && <div style={{ textAlign:'center', color:'#9ca3af', padding:'40px 0', fontSize:14 }}>No hay citas con ese filtro</div>}
       </Card>
       {modal && (
         <Modal title={modal==='add' ? 'Nueva cita' : 'Editar cita'} onClose={() => setModal(null)}>
@@ -1530,7 +1578,10 @@ function PagosPag({ data, setData, patients }: { data: Payment[]; setData: React
   return (
     <div>
       <PageHeader title="Pagos" sub="Gestiona los pagos y saldos de la clínica"
-        action={<button className="btn-primary" style={{ display:'flex', alignItems:'center', gap:8 }} onClick={() => setModal('add')}><Ic.Plus /> Registrar pago</button>} />
+        action={<div style={{ display:'flex', gap:8, flexWrap:'wrap' }}>
+          <button className="btn-secondary" disabled={data.length === 0} onClick={() => descargarCSV(`pagos-${limaToday()}.csv`, [['Paciente','Concepto','Importe (S/)','Fecha','Método','Estado'], ...data.map(p => [p.patient, p.concept, p.amount, p.date, p.method, p.status])])}>Exportar a Excel (CSV)</button>
+          <button className="btn-primary" style={{ display:'flex', alignItems:'center', gap:8 }} onClick={() => setModal('add')}><Ic.Plus /> Registrar pago</button>
+        </div>} />
       <div className="stat-grid" style={{ display:'grid', gridTemplateColumns:'repeat(4, 1fr)', gap:16, marginBottom:24 }}>
         <StatCard icon={<Ic.Card />} label="Total facturado" value={`S/ ${total}`} sub="Este mes" iconBg="#e8f5ee" />
         <StatCard icon={<Ic.Check />} label="Cobrado" value={`S/ ${paid}`} sub="Pagos recibidos" iconBg="#d1fae5" />
@@ -1597,6 +1648,21 @@ function ReportesPag({ role, appointments, payments, patients, doctorNames = [] 
     color: s==='Atendida'?'#10b981':s==='Confirmada'?'#3b82f6':s==='En espera'?'#f59e0b':'#ef4444'
   }))
   const total = statusDist.reduce((s,x)=>s+x.n,0)||1
+  const exportarReporte = () => {
+    const tratamientos = [...filteredAppts.reduce((m, a) => m.set(a.treatment, (m.get(a.treatment) || 0) + 1), new Map<string, number>()).entries()].sort((a, b) => b[1] - a[1])
+    descargarCSV(`reporte-${limaToday()}.csv`, [
+      ['Reporte FootFisio', `Especialista: ${doctorFilter}`, `Generado: ${limaToday()}`],
+      [],
+      ['Mes', 'Citas (sin canceladas)', 'Ingresos cobrados (S/)'],
+      ...bars.map(b => [b.month, b.citas, b.ingresos]),
+      [],
+      ['Estado', 'Cantidad'],
+      ...statusDist.map(r => [r.s, r.n]),
+      [],
+      ['Tratamiento', 'Sesiones'],
+      ...tratamientos.map(([t, n]) => [t, n]),
+    ])
+  }
 
   return (
     <div>
@@ -1615,6 +1681,7 @@ function ReportesPag({ role, appointments, payments, patients, doctorNames = [] 
           {doctors.map(d => (
             <button key={d} onClick={() => setDoctorFilter(d)} style={{ padding:'7px 14px', borderRadius:20, border:doctorFilter===d?'none':'1.5px solid #e2ebe5', background:doctorFilter===d?'#2d6a4f':'white', color:doctorFilter===d?'white':'#6b8c78', fontFamily:'Inter', fontSize:12, fontWeight:doctorFilter===d?600:400, cursor:'pointer', transition:'all 0.15s', whiteSpace:'nowrap' }}>{d}</button>
           ))}
+          <button className="btn-secondary" style={{ padding:'7px 14px', fontSize:13 }} onClick={exportarReporte}>Exportar a Excel (CSV)</button>
         </div>
       </div>
 
@@ -1895,6 +1962,7 @@ export default function App() {
   const [userEmail, setUserEmail] = useState('')
   const [isLocked, setIsLocked] = useState(false)
   const [page, setPage] = useState<Page>('inicio')
+  const [historialFoco, setHistorialFoco] = useState('')
   const [menuOpen, setMenuOpen] = useState(false)
 
   const [appointments, setAppointments] = useState<Appointment[]>(INIT_APPOINTMENTS)
@@ -2010,13 +2078,19 @@ export default function App() {
   const doctorNames = users.filter(u => /fisioterapeuta|therapist/i.test(u.role) && u.status === 'Activo').map(u => u.name)
   const roleAppointments = userRole === 'therapist' ? appointments.filter(appointment => sameDoctor(appointment.doctor, userName)) : appointments
   const todayAppointments = roleAppointments.filter(appointment => !appointment.date || appointment.date === today)
+  const urgentRequests = roleAppointments.filter(a => a.status === 'En espera' && (a.date || today) <= today).length
+  // El terapeuta solo ve a sus pacientes: los que tienen citas con él o los que lo tienen asignado.
+  const visiblePatients = userRole === 'therapist'
+    ? patients.filter(p => sameDoctor(p.doctor, userName) || roleAppointments.some(a => a.patient === p.name))
+    : patients
+  const abrirHistorial = (paciente: string) => { setHistorialFoco(paciente); setPage('historial') }
 
   const pageContent: Record<Page, React.ReactNode> = {
     login: null,
-    inicio: <InicioPag appointments={todayAppointments} onNav={setPage} role={userRole} pendingRequests={roleAppointments.filter(a => a.status === 'En espera').length} />,
-    agenda: <AgendaPag data={roleAppointments} setData={setAppointments} patients={patients} doctorNames={doctorNames} readOnly={userRole === 'therapist'} />,
-    pacientes: <PacientesPag data={patients} setData={setPatients} doctorNames={doctorNames} readOnly={userRole === 'therapist'} />,
-    historial: <ClinicalRecordsPage />,
+    inicio: <InicioPag appointments={todayAppointments} onNav={setPage} role={userRole} pendingRequests={roleAppointments.filter(a => a.status === 'En espera').length} urgentRequests={urgentRequests} />,
+    agenda: <AgendaPag data={roleAppointments} setData={setAppointments} patients={patients} doctorNames={doctorNames} readOnly={userRole === 'therapist'} onOpenHistorial={userRole === 'receptionist' ? undefined : abrirHistorial} />,
+    pacientes: <PacientesPag data={visiblePatients} setData={setPatients} doctorNames={doctorNames} readOnly={userRole === 'therapist'} />,
+    historial: <ClinicalRecordsPage focusPatient={historialFoco} />,
     pagos: <PagosPag data={payments} setData={setPayments} patients={patients} />,
     reportes: <ReportesPag role={userRole} appointments={appointments} payments={payments} patients={patients} doctorNames={doctorNames} />,
     usuarios: <UsuariosPag role={userRole} data={users} setData={setUsers} />,
