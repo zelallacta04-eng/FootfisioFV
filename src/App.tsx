@@ -985,6 +985,10 @@ const CLINIC_WHATSAPP = 'https://wa.me/51903441913'
 type Slot = { time: string; available: boolean }
 type BookingResult = { emailSent: boolean; appointmentId?: number; specialist?: string }
 const limaToday = () => new Date(Date.now() - 5 * 3600 * 1000).toISOString().slice(0, 10)
+// Compara nombres de especialistas ignorando "Dr./Dra.", tildes y mayúsculas ("Dra. Elena Ruiz" = "Elena Ruiz").
+const normDoctor = (n: string) => (n || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/^\s*dra?\.?\s+/i, '').replace(/\s+/g, ' ').trim().toLowerCase()
+const sameDoctor = (a: string, b: string) => normDoctor(a) !== '' && normDoctor(a) === normDoctor(b)
+const MESES_CORTOS = ['Ene','Feb','Mar','Abr','May','Jun','Jul','Ago','Sep','Oct','Nov','Dic']
 const isSunday = (date: string) => new Date(`${date}T12:00:00-05:00`).getUTCDay() === 0
 const icsEscape = (text: string) => text.replace(/[\\;,]/g, m => `\\${m}`)
 function downloadCalendar(date: string, time: string, specialist: string, treatment: string) {
@@ -1563,20 +1567,31 @@ function PagosPag({ data, setData, patients }: { data: Payment[]; setData: React
 
 // ─── Reportes (admin only) ─────────────────────────────────────────────────
 
-function ReportesPag({ role, appointments, payments, patients }: { role: Role; appointments: Appointment[]; payments: Payment[]; patients: Patient[] }) {
+function ReportesPag({ role, appointments, payments, patients, doctorNames = [] }: { role: Role; appointments: Appointment[]; payments: Payment[]; patients: Patient[]; doctorNames?: string[] }) {
   if (role !== 'admin') return <AccessDenied />
   const [doctorFilter, setDoctorFilter] = useState('Todos')
-  const doctors = ['Todos', 'Dra. Elena Ruiz', 'Dr. Daniel Ortega']
+  // Especialistas reales: usuarios activos + los que aparezcan en las citas (sin repetir).
+  const doctors = ['Todos', ...[...doctorNames, ...appointments.map(a => a.doctor)].filter(Boolean).filter((d, i, arr) => arr.findIndex(x => sameDoctor(x, d)) === i)]
 
-  const filteredAppts = doctorFilter==='Todos' ? appointments : appointments.filter(a => a.doctor===doctorFilter)
-  const bars = [
-    { month:'Jun', citas:42, ingresos:1890 },
-    { month:'Jul', citas:48, ingresos:2160 },
-    { month:'Ago', citas:39, ingresos:1755 },
-    { month:'Sep', citas: appointments.length + 49, ingresos: payments.reduce((s,p)=>s+p.amount,0) + 1315 },
-  ]
-  const maxC = Math.max(...bars.map(b => b.citas))
-  const maxI = Math.max(...bars.map(b => b.ingresos))
+  const filteredAppts = doctorFilter==='Todos' ? appointments : appointments.filter(a => sameDoctor(a.doctor, doctorFilter))
+  // Últimos 4 meses (hasta el mes actual en hora de Lima), calculados con los datos reales.
+  const [anioHoy, mesHoy] = limaToday().split('-').map(Number)
+  const bars = [3, 2, 1, 0].map(atras => {
+    const d = new Date(Date.UTC(anioHoy, mesHoy - 1 - atras, 1))
+    const anio = d.getUTCFullYear(), mes = d.getUTCMonth() + 1
+    const clave = `${anio}-${String(mes).padStart(2, '0')}`
+    return {
+      month: MESES_CORTOS[mes - 1],
+      citas: filteredAppts.filter(a => (a.date || '').slice(0, 7) === clave && a.status !== 'Cancelada').length,
+      // Los pagos están en dd/mm/aaaa y no tienen especialista: se cuentan solo los cobrados.
+      ingresos: payments.filter(p => {
+        const f = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(p.date || '')
+        return p.status === 'Pagado' && !!f && Number(f[3]) === anio && Number(f[2]) === mes
+      }).reduce((t, p) => t + p.amount, 0),
+    }
+  })
+  const maxC = Math.max(1, ...bars.map(b => b.citas))
+  const maxI = Math.max(1, ...bars.map(b => b.ingresos))
   const statusDist = (['Atendida','Confirmada','En espera','Cancelada'] as AppointmentStatus[]).map(s => ({
     s, n: filteredAppts.filter(a => a.status===s).length,
     color: s==='Atendida'?'#10b981':s==='Confirmada'?'#3b82f6':s==='En espera'?'#f59e0b':'#ef4444'
@@ -1604,10 +1619,10 @@ function ReportesPag({ role, appointments, payments, patients }: { role: Role; a
       </div>
 
       <div className="stat-grid" style={{ display:'grid', gridTemplateColumns:'repeat(4, 1fr)', gap:16, marginBottom:20 }}>
-        <StatCard icon={<Ic.Calendar />} label="Total citas (mes)" value={String(filteredAppts.length)} sub="Filtradas por especialista" iconBg="#e8f5ee" />
+        <StatCard icon={<Ic.Calendar />} label="Total citas" value={String(filteredAppts.length)} sub="Filtradas por especialista" iconBg="#e8f5ee" />
         <StatCard icon={<Ic.Users />} label="Pacientes activos" value={String(patients.filter(p=>p.status==='Activo').length)} sub="En seguimiento" iconBg="#e0f2fe" />
-        <StatCard icon={<Ic.Card />} label="Ingresos totales" value={`S/ ${payments.reduce((s,p)=>s+p.amount,0)}`} sub="Este mes" iconBg="#ede9fe" />
-        <StatCard icon={<Ic.Check />} label="Tasa de atención" value={`${Math.round((appointments.filter(a=>a.status==='Atendida').length/Math.max(appointments.length,1))*100)}%`} sub="Citas completadas" iconBg="#d1fae5" />
+        <StatCard icon={<Ic.Card />} label="Ingresos cobrados" value={`S/ ${payments.filter(p=>p.status==='Pagado').reduce((s,p)=>s+p.amount,0)}`} sub="Pagos con estado Pagado" iconBg="#ede9fe" />
+        <StatCard icon={<Ic.Check />} label="Tasa de atención" value={`${Math.round((filteredAppts.filter(a=>a.status==='Atendida').length/Math.max(filteredAppts.length,1))*100)}%`} sub="Citas completadas (filtro actual)" iconBg="#d1fae5" />
       </div>
 
       <div className="two-col" style={{ display:'grid', gridTemplateColumns:'1fr 1fr', gap:20, marginBottom:20 }}>
@@ -1993,7 +2008,7 @@ export default function App() {
 
   const today = limaToday()
   const doctorNames = users.filter(u => /fisioterapeuta|therapist/i.test(u.role) && u.status === 'Activo').map(u => u.name)
-  const roleAppointments = userRole === 'therapist' ? appointments.filter(appointment => appointment.doctor === userName) : appointments
+  const roleAppointments = userRole === 'therapist' ? appointments.filter(appointment => sameDoctor(appointment.doctor, userName)) : appointments
   const todayAppointments = roleAppointments.filter(appointment => !appointment.date || appointment.date === today)
 
   const pageContent: Record<Page, React.ReactNode> = {
@@ -2003,7 +2018,7 @@ export default function App() {
     pacientes: <PacientesPag data={patients} setData={setPatients} doctorNames={doctorNames} readOnly={userRole === 'therapist'} />,
     historial: <ClinicalRecordsPage />,
     pagos: <PagosPag data={payments} setData={setPayments} patients={patients} />,
-    reportes: <ReportesPag role={userRole} appointments={appointments} payments={payments} patients={patients} />,
+    reportes: <ReportesPag role={userRole} appointments={appointments} payments={payments} patients={patients} doctorNames={doctorNames} />,
     usuarios: <UsuariosPag role={userRole} data={users} setData={setUsers} />,
     secuencias: <SecuenciasPag data={sequences} setData={setSequences} />,
     configuracion: <ConfiguracionPag role={userRole} />,
