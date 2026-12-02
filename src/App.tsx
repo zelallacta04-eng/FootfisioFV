@@ -254,7 +254,7 @@ function AppointmentForm({ initial, patientNames, doctorNames = [], onSave, onCl
   initial?: Partial<Appointment>; patientNames: string[]; doctorNames?: string[]; onSave: (a: Appointment) => void; onClose: () => void; lockPeople?: boolean
 }) {
   const [form, setForm] = useState({
-    date: initial?.date ?? new Date().toISOString().slice(0, 10),
+    date: initial?.date ?? limaToday(),
     time: initial?.time ?? '09:00', duration: initial?.duration ?? '50 min',
     patient: initial?.patient ?? '', treatment: initial?.treatment ?? '',
     doctor: initial?.doctor ?? doctorNames[0] ?? '', status: initial?.status ?? 'Confirmada' as AppointmentStatus,
@@ -1991,7 +1991,7 @@ export default function App() {
   }
   if (!isLoggedIn) return <LoginPage role={entryRole as Role} onLogin={handleLogin} onBack={() => setEntryRole(null)} />
 
-  const today = new Date().toISOString().slice(0, 10)
+  const today = limaToday()
   const doctorNames = users.filter(u => /fisioterapeuta|therapist/i.test(u.role) && u.status === 'Activo').map(u => u.name)
   const roleAppointments = userRole === 'therapist' ? appointments.filter(appointment => appointment.doctor === userName) : appointments
   const todayAppointments = roleAppointments.filter(appointment => !appointment.date || appointment.date === today)
