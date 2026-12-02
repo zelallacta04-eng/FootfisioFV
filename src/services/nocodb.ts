@@ -30,7 +30,24 @@ const iniciales = (n: string) =>
 
 const color = (id: number) => COLORES[Math.abs(id) % COLORES.length]
 const vacioANull = (v: any) => (v === '' || v === undefined ? null : v)
-const hoyISO = () => new Date().toISOString().slice(0, 10)
+// La clínica trabaja siempre en hora de Lima (UTC-5, sin horario de verano).
+const LIMA_OFFSET_MS = 5 * 3600 * 1000
+const hoyISO = () => new Date(Date.now() - LIMA_OFFSET_MS).toISOString().slice(0, 10)
+
+// Lo guardado en NocoDB (UTC) -> fecha y hora de Lima para mostrar.
+const utcALima = (valor: string) => {
+  let v = (valor || '').trim().replace(' ', 'T')
+  // Si NocoDB devuelve la fecha sin zona horaria, la tratamos como UTC.
+  if (v && !/(Z|[+-]\d{2}:?\d{2})$/.test(v)) v += 'Z'
+  const d = new Date(v)
+  if (Number.isNaN(d.getTime())) return { date: '', time: '09:00' }
+  const l = new Date(d.getTime() - LIMA_OFFSET_MS).toISOString()
+  return { date: l.slice(0, 10), time: l.slice(11, 16) }
+}
+
+// Fecha y hora de Lima -> UTC para guardar en NocoDB.
+const limaAUtc = (date: string, time: string) =>
+  new Date(`${date}T${time}:00-05:00`).toISOString()
 
 function dmyAIso(d: string): string {
   const m = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec((d || '').trim())
@@ -306,7 +323,7 @@ const aFila: Record<Modulo, (i: Item, previo?: Fields) => Fields> = {
 
     return {
       Motivo: a.treatment,
-      'Fecha y hora': `${a.date || hoyISO()}T${a.time || '09:00'}:00.000Z`,
+      'Fecha y hora': limaAUtc(a.date || hoyISO(), a.time || '09:00'),
       'Duración': min * 60,
       Estado: a.status,
       ...vinc('Paciente', pacPorNombre.get(norm(a.patient))),
@@ -374,14 +391,14 @@ const deFila: Record<Modulo, (id: number, f: Fields) => Item> = {
   },
 
   appointments: (id, f) => {
-    const fh = String(f['Fecha y hora'] ?? '')
+    const lima = utcALima(String(f['Fecha y hora'] ?? ''))
     const paciente = pacNombre.get(idVinculo(f.Paciente) ?? -1) ?? ''
     const esp = usrNombre.get(idVinculo(f.Especialista) ?? -1) ?? ''
 
     return {
       id,
-      date: fh.slice(0, 10),
-      time: fh.slice(11, 16) || '09:00',
+      date: lima.date,
+      time: lima.time,
       duration: `${segundosAMin(f['Duración']) || 50} min`,
       patient: paciente,
       initials: iniciales(paciente),
