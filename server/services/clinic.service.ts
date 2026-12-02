@@ -1,6 +1,7 @@
 import { NocoDbDao } from '../dao/nocodb.dao.ts'
 import type { AppointmentInput, PatientInput, SpecialistInput } from '../models/clinic.ts'
 import { isSpecialistBusy } from '../availability.ts'
+import { sendAppointmentStatusEmail, type AppointmentStatusEmail } from '../email.ts'
 
 const clean = (v: unknown) => typeof v === 'string' ? v.trim() : ''
 const validEmail = (v: string) => !v || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v)
@@ -11,7 +12,24 @@ export class ClinicService {
   private patients: NocoDbDao
   private appointments: NocoDbDao
   private users: NocoDbDao
-  constructor(patients: NocoDbDao, appointments: NocoDbDao, users: NocoDbDao) { this.patients = patients; this.appointments = appointments; this.users = users }
+  private sendStatusEmail: (input: AppointmentStatusEmail) => Promise<boolean>
+  constructor(patients: NocoDbDao, appointments: NocoDbDao, users: NocoDbDao, sendStatusEmail: (input: AppointmentStatusEmail) => Promise<boolean> = sendAppointmentStatusEmail) { this.patients = patients; this.appointments = appointments; this.users = users; this.sendStatusEmail = sendStatusEmail }
+  // Avisa al paciente (si dejó correo) cuando recepción confirma o cancela su cita. Nunca lanza: la cita ya está guardada.
+  private async notifyStatus(patientId: number, specialistId: number, when: unknown, status: string): Promise<boolean> {
+    if (status !== 'Confirmada' && status !== 'Cancelada') return false
+    try {
+      const patient = await this.patients.get(patientId)
+      const to = clean(patient?.fields.Correo).toLowerCase()
+      const start = new Date(String(when))
+      if (!patient || !to || !validEmail(to) || Number.isNaN(start.getTime())) return false
+      const specialist = await this.users.get(specialistId)
+      const patientName = [clean(patient.fields.Nombres), clean(patient.fields.Apellidos)].filter(Boolean).join(' ') || 'paciente'
+      return await this.sendStatusEmail({ to, patientName, start, specialist: clean(specialist?.fields.Nombre) || 'tu especialista', status })
+    } catch (error) {
+      console.error('[email] No se pudo avisar al paciente:', error instanceof Error ? error.message : error)
+      return false
+    }
+  }
   async listPatients() { return (await this.patients.list()).map(r => ({ id: r.id, ...r.fields })) }
   async createPatient(input: PatientInput) {
     const nombres = clean(input.nombres), apellidos = clean(input.apellidos), correo = clean(input.correo).toLowerCase()
@@ -74,12 +92,16 @@ export class ClinicService {
     const existing = await this.appointments.list()
     const conflict = isSpecialistBusy(existing, input.especialistaId, date.getTime(), end)
     if (conflict) throw new Error('El especialista ya tiene una cita en ese horario.')
-    return this.appointments.create({ Paciente: [{ id: input.pacienteId }], Especialista: [{ id: input.especialistaId }], 'Fecha y hora': date.toISOString(), Duración: input.duracionMinutos * 60, Motivo: motivo, Estado: input.estado || 'Pendiente' })
+    const estado = input.estado || 'Pendiente'
+    const created = await this.appointments.create({ Paciente: [{ id: input.pacienteId }], Especialista: [{ id: input.especialistaId }], 'Fecha y hora': date.toISOString(), Duración: input.duracionMinutos * 60, Motivo: motivo, Estado: estado })
+    const emailSent = await this.notifyStatus(input.pacienteId, input.especialistaId, date.toISOString(), estado)
+    return { ...(created as object), emailSent }
   }
   async updateAppointment(id: number, input: Partial<AppointmentInput>) {
     if (!positiveId(id)) throw new Error('Identificador de cita inválido.')
     if (!(await this.appointments.get(id))) throw new Error('Cita no encontrada.')
     const current = (await this.appointments.get(id))!.fields; const fields: Record<string, unknown> = {}
+    const previousStatus = current.Estado; const previousWhen = current['Fecha y hora']
     const patientId = input.pacienteId ?? Number((current.Paciente as any)?.[0]?.id ?? current.Paciente)
     const specialistId = input.especialistaId ?? Number((current.Especialista as any)?.[0]?.id ?? current.Especialista)
     if (input.pacienteId !== undefined) { if (!(await this.patients.get(patientId))) throw new Error('Paciente inexistente.'); fields.Paciente = [{ id: patientId }] }
@@ -89,7 +111,11 @@ export class ClinicService {
     if (input.motivo !== undefined) { const v = clean(input.motivo); if (v.length < 3 || v.length > 300) throw new Error('Motivo inválido.'); fields.Motivo = v }
     if (input.estado !== undefined) { if (!['Pendiente','Confirmada','Cancelada','Completada','En espera','Programada'].includes(input.estado)) throw new Error('Estado inválido.'); fields.Estado = input.estado }
     if (!Object.keys(fields).length) throw new Error('No hay campos para actualizar.')
-    await this.appointments.update(id, fields); return { id, ...fields }
+    await this.appointments.update(id, fields)
+    // Solo en el cambio real de estado: guardar de nuevo una cita ya confirmada no reenvía el correo.
+    const changed = fields.Estado !== undefined && fields.Estado !== previousStatus
+    const emailSent = changed ? await this.notifyStatus(patientId, specialistId, fields['Fecha y hora'] ?? previousWhen, String(fields.Estado)) : false
+    return { id, ...fields, emailSent }
   }
   async deleteAppointment(id: number) { if (!positiveId(id)) throw new Error('Identificador inválido.'); if (!(await this.appointments.get(id))) throw new Error('Cita no encontrada.'); await this.appointments.delete(id); return { id, deleted: true } }
   async listSpecialists() { return (await this.users.list()).filter(r => ['Fisioterapeuta','therapist'].includes(String(r.fields.Rol)) && ['Activo','active',true,1].includes(r.fields.Estado as any)).map(r => ({ id: r.id, nombre: r.fields.Nombre, correo: r.fields.Correo, especialidad: r.fields.Especialidad, estado: r.fields.Estado })) }

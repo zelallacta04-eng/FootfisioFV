@@ -26,10 +26,16 @@ export const canSendEmail = (recipient: string, client: string, now = Date.now()
   return true
 }
 
-export function buildAppointmentEmail({ patientName, start, specialist }: Omit<AppointmentEmail, 'to'>) {
+const formatWhen = (start: Date) => {
   const timeZone = 'America/Lima'
-  const date = start.toLocaleDateString('es-PE', { timeZone, weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })
-  const time = start.toLocaleTimeString('es-PE', { timeZone, hour: '2-digit', minute: '2-digit', hour12: false })
+  return {
+    date: start.toLocaleDateString('es-PE', { timeZone, weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }),
+    time: start.toLocaleTimeString('es-PE', { timeZone, hour: '2-digit', minute: '2-digit', hour12: false }),
+  }
+}
+
+export function buildAppointmentEmail({ patientName, start, specialist }: Omit<AppointmentEmail, 'to'>) {
+  const { date, time } = formatWhen(start)
   const clinic = Netlify.env.get('MAIL_FROM_NAME') || 'FootFisio'
   const subject = `${clinic}: hemos registrado tu solicitud de cita`
   const text = [
@@ -61,18 +67,44 @@ export function buildAppointmentEmail({ patientName, start, specialist }: Omit<A
   return { subject, text, html }
 }
 
-// Devuelve true solo si el proveedor aceptó el mensaje. Nunca lanza errores: un fallo de correo no debe romper la cita.
-export async function sendAppointmentEmail(input: AppointmentEmail): Promise<boolean> {
+// Correo que envía recepción al confirmar o cancelar una cita. Tampoco incluye el motivo clínico.
+export type AppointmentStatusEmail = AppointmentEmail & { status: 'Confirmada' | 'Cancelada' }
+
+export function buildAppointmentStatusEmail({ patientName, start, specialist, status }: Omit<AppointmentStatusEmail, 'to'>) {
+  const { date, time } = formatWhen(start)
+  const clinic = Netlify.env.get('MAIL_FROM_NAME') || 'FootFisio'
+  const confirmed = status === 'Confirmada'
+  const subject = confirmed ? `${clinic}: tu cita está confirmada` : `${clinic}: tu cita fue cancelada`
+  const intro = confirmed ? `Tu cita en ${clinic} está confirmada.` : `Tu cita en ${clinic} fue cancelada.`
+  const outro = confirmed
+    ? 'Te esperamos. Si no puedes asistir, avísanos con anticipación para ofrecer ese horario a otra persona.'
+    : 'Si quieres reprogramarla, solicita una nueva cita en nuestra página o comunícate con recepción.'
+  const text = [`Hola ${patientName},`, '', intro, '', `Fecha: ${date}`, `Hora: ${time}`, `Especialista: ${specialist}`, '', outro, clinic].join('\n')
+  const html = `<div style="font-family:Arial,sans-serif;max-width:520px;margin:auto;color:#162d20;line-height:1.6">
+<h2 style="color:${confirmed ? '#2d6a4f' : '#b91c1c'};margin:0 0 12px">${confirmed ? 'Tu cita está confirmada' : 'Tu cita fue cancelada'}</h2>
+<p>Hola <strong>${escapeHtml(patientName)}</strong>,</p>
+<p>${escapeHtml(intro)}</p>
+<table style="border-collapse:collapse;background:#f0f4f1;border-radius:10px;width:100%">
+<tr><td style="padding:10px 14px;color:#6b8c78">Fecha</td><td style="padding:10px 14px"><strong>${escapeHtml(date)}</strong></td></tr>
+<tr><td style="padding:10px 14px;color:#6b8c78">Hora</td><td style="padding:10px 14px"><strong>${escapeHtml(time)}</strong></td></tr>
+<tr><td style="padding:10px 14px;color:#6b8c78">Especialista</td><td style="padding:10px 14px"><strong>${escapeHtml(specialist)}</strong></td></tr>
+</table>
+<p>${escapeHtml(outro)}</p>
+</div>`
+  return { subject, text, html }
+}
+
+// Devuelve true solo si Brevo aceptó el mensaje. Nunca lanza errores: un fallo de correo no debe romper la cita.
+async function sendViaBrevo(to: string, toName: string, { subject, text, html }: { subject: string; text: string; html: string }): Promise<boolean> {
   const apiKey = Netlify.env.get('BREVO_API_KEY')
   const fromEmail = Netlify.env.get('MAIL_FROM_EMAIL')
   if (!apiKey || !fromEmail) return false
   const fromName = Netlify.env.get('MAIL_FROM_NAME') || 'FootFisio'
-  const { subject, text, html } = buildAppointmentEmail(input)
   try {
     const response = await fetch('https://api.brevo.com/v3/smtp/email', {
       method: 'POST',
       headers: { 'api-key': apiKey, 'content-type': 'application/json', accept: 'application/json' },
-      body: JSON.stringify({ sender: { name: fromName, email: fromEmail }, to: [{ email: input.to, name: input.patientName }], subject, htmlContent: html, textContent: text }),
+      body: JSON.stringify({ sender: { name: fromName, email: fromEmail }, to: [{ email: to, name: toName }], subject, htmlContent: html, textContent: text }),
     })
     if (!response.ok) console.error('[email] Brevo respondió', response.status, (await response.text().catch(() => '')).slice(0, 300))
     return response.ok
@@ -81,3 +113,6 @@ export async function sendAppointmentEmail(input: AppointmentEmail): Promise<boo
     return false
   }
 }
+
+export const sendAppointmentEmail = (input: AppointmentEmail) => sendViaBrevo(input.to, input.patientName, buildAppointmentEmail(input))
+export const sendAppointmentStatusEmail = (input: AppointmentStatusEmail) => sendViaBrevo(input.to, input.patientName, buildAppointmentStatusEmail(input))

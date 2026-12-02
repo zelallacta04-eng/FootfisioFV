@@ -1229,7 +1229,7 @@ function PublicBooking({ onBack, onBook }: { onBack: () => void; onBook: (appoin
 
 // ─── Inicio ────────────────────────────────────────────────────────────────
 
-function InicioPag({ appointments, onNav, role }: { appointments: Appointment[]; onNav: (p: Page) => void; role: Role }) {
+function InicioPag({ appointments, onNav, role, pendingRequests = 0 }: { appointments: Appointment[]; onNav: (p: Page) => void; role: Role; pendingRequests?: number }) {
   const today = new Date().toLocaleDateString('es-PE', { day:'numeric', month:'long', year:'numeric' })
   const pending = appointments.filter(a => a.status === 'En espera').length
   const confirmed = appointments.filter(a => a.status === 'Confirmada' || a.status === 'En espera').length
@@ -1248,6 +1248,12 @@ function InicioPag({ appointments, onNav, role }: { appointments: Appointment[];
           <img src="https://images.unsplash.com/photo-1576091160550-2173dba999ef?w=320&h=280&fit=crop&auto=format" alt="Fisioterapeuta" style={{ width:'100%', height:'100%', objectFit:'cover' }}/>
         </div>
       </div>
+      {pendingRequests > 0 && role !== 'therapist' && (
+        <button onClick={() => onNav('agenda')} style={{ display:'flex', alignItems:'center', justifyContent:'space-between', gap:12, width:'100%', marginBottom:24, padding:'14px 18px', border:'1.5px solid #fde68a', background:'#fffbeb', borderRadius:12, cursor:'pointer', fontFamily:'Inter', fontSize:14, color:'#92400e', textAlign:'left' }}>
+          <span><strong>{pendingRequests}</strong> {pendingRequests === 1 ? 'solicitud de cita espera' : 'solicitudes de cita esperan'} confirmación</span>
+          <span style={{ display:'flex', alignItems:'center', gap:6, fontWeight:600 }}>Revisar <Ic.Arrow /></span>
+        </button>
+      )}
       <div style={{ display:'flex', alignItems:'center', justifyContent:'space-between', marginBottom:20 }}>
         <div>
           <h3 style={{ fontFamily:'Instrument Sans', fontSize:20, fontWeight:700, color:'#162d20', margin:0 }}>Resumen de hoy</h3>
@@ -1326,10 +1332,55 @@ function AgendaPag({ data, setData, patients, doctorNames = [], readOnly = false
   const patientNames = patients.map(p => p.name)
   const filtered = filter==='Todas' ? data : data.filter(a => a.status===filter)
   const save = (a: Appointment) => setData(d => a.id && d.find(x => x.id===a.id) ? d.map(x => x.id===a.id ? a : x) : [...d, a])
+  const pendientes = readOnly ? [] : data.filter(a => a.status === 'En espera').sort((a, b) => `${a.date ?? ''}${a.time}`.localeCompare(`${b.date ?? ''}${b.time}`))
+  const decidir = (a: Appointment, status: 'Confirmada' | 'Cancelada') => {
+    if (status === 'Cancelada' && !window.confirm(`¿Cancelar la solicitud de ${a.patient}?${patientOf(a)?.email ? ' Se le avisará por correo.' : ''}`)) return
+    setData(d => d.map(x => x.id === a.id ? { ...x, status } : x))
+  }
+  const patientOf = (a: Appointment) => patients.find(p => p.name === a.patient)
   return (
     <div>
       <PageHeader title="Agenda" sub="Gestiona todas tus citas del día"
         action={readOnly ? undefined : <button className="btn-primary" style={{ display:'flex', alignItems:'center', gap:8 }} onClick={() => setModal('add')}><Ic.Plus /> Nueva cita</button>} />
+      {pendientes.length > 0 && (
+        <div style={{ marginBottom:20 }}>
+          <Card>
+            <div style={{ display:'flex', alignItems:'center', gap:10, marginBottom:4 }}>
+              <h4 style={{ fontFamily:'Instrument Sans', fontWeight:700, fontSize:17, color:'#162d20', margin:0 }}>Solicitudes por confirmar</h4>
+              <span style={{ background:'#fef3c7', color:'#92400e', fontSize:12, fontWeight:700, padding:'3px 10px', borderRadius:20 }}>{pendientes.length}</span>
+            </div>
+            <p style={{ fontSize:12, color:'#6b8c78', margin:'0 0 16px' }}>Llama o escribe al paciente y confirma. Si dejó correo, se le avisa automáticamente al confirmar o cancelar.</p>
+            <div style={{ display:'grid', gap:10 }}>
+              {pendientes.map(a => {
+                const patient = patientOf(a)
+                const digits = (a.phone || patient?.phone || '').replace(/\D/g, '').replace(/^51(?=\d{9}$)/, '')
+                const mail = a.email || patient?.email
+                return (
+                  <div key={a.id} style={{ display:'flex', alignItems:'center', gap:14, flexWrap:'wrap', padding:'12px 14px', border:'1.5px solid #fde68a', background:'#fffbeb', borderRadius:12 }}>
+                    <Avatar initials={a.initials} color={a.color} size={36} />
+                    <div style={{ flex:'1 1 200px', minWidth:0 }}>
+                      <div style={{ fontWeight:600 }}>{a.patient}</div>
+                      <div style={{ fontSize:12, color:'#6b8c78' }}>
+                        {a.date ? new Date(`${a.date}T12:00:00`).toLocaleDateString('es-PE', { weekday:'short', day:'2-digit', month:'2-digit' }) : 'Hoy'} · {a.time} · {a.doctor}{a.treatment ? ` · ${a.treatment}` : ''}
+                      </div>
+                      <div style={{ fontSize:12, marginTop:4, display:'flex', gap:12, flexWrap:'wrap' }}>
+                        {digits.length === 9
+                          ? <><a href={`tel:+51${digits}`} style={{ color:'#2d6a4f', fontWeight:600 }}>Llamar {formatoCelular(digits)}</a><a href={`https://wa.me/51${digits}`} target="_blank" rel="noopener noreferrer" style={{ color:'#2d6a4f', fontWeight:600 }}>WhatsApp</a></>
+                          : <span style={{ color:'#9ca3af' }}>Sin teléfono válido</span>}
+                        <span style={{ color: mail ? '#6b8c78' : '#9ca3af' }}>{mail ? `Se avisará a ${mail}` : 'Sin correo: avisar por teléfono'}</span>
+                      </div>
+                    </div>
+                    <div style={{ display:'flex', gap:8 }}>
+                      <button className="btn-primary" onClick={() => decidir(a, 'Confirmada')}>Confirmar</button>
+                      <button className="btn-secondary" onClick={() => decidir(a, 'Cancelada')}>Cancelar</button>
+                    </div>
+                  </div>
+                )
+              })}
+            </div>
+          </Card>
+        </div>
+      )}
       <Card>
         <div style={{ display:'flex', gap:8, marginBottom:20, flexWrap:'wrap' }}>
           {['Todas','Confirmada','En espera','Atendida','Cancelada'].map(s => (
@@ -1947,7 +1998,7 @@ export default function App() {
 
   const pageContent: Record<Page, React.ReactNode> = {
     login: null,
-    inicio: <InicioPag appointments={todayAppointments} onNav={setPage} role={userRole} />,
+    inicio: <InicioPag appointments={todayAppointments} onNav={setPage} role={userRole} pendingRequests={roleAppointments.filter(a => a.status === 'En espera').length} />,
     agenda: <AgendaPag data={roleAppointments} setData={setAppointments} patients={patients} doctorNames={doctorNames} readOnly={userRole === 'therapist'} />,
     pacientes: <PacientesPag data={patients} setData={setPatients} doctorNames={doctorNames} readOnly={userRole === 'therapist'} />,
     historial: <ClinicalRecordsPage />,

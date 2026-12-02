@@ -7,6 +7,12 @@ El correo no incluye el motivo de la consulta, para no exponer datos de salud si
 
 El envío se hace con **Brevo** (300 correos al día gratis).
 
+## Flujo de recepción
+1. El paciente solicita la cita en la web → queda **En espera** y recibe el correo "recibimos tu solicitud" (si dejó correo).
+2. En **Inicio** y en **Agenda**, recepción ve la bandeja **Solicitudes por confirmar**, con botones para llamar, abrir WhatsApp, **Confirmar** y **Cancelar**.
+3. Al confirmar o cancelar, el paciente recibe automáticamente un correo con la fecha, la hora y el especialista (si tiene correo en su ficha). Si no tiene correo, la bandeja lo indica para avisarle por teléfono.
+4. El correo solo se envía cuando el estado **cambia** a Confirmada o Cancelada; volver a guardar la cita no lo reenvía. Si Brevo falla, la cita se actualiza igual y el error queda en los logs (`[email]`).
+
 ## Configurar Brevo
 1. Crea una cuenta en https://www.brevo.com.
 2. En **Senders, domains & dedicated IPs → Senders**, agrega y verifica tu correo remitente.
