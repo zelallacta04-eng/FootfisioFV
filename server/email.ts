@@ -1,4 +1,4 @@
-// Envío de correos de confirmación mediante Mailjet (https://www.mailjet.com) o Brevo (https://www.brevo.com).
+// Envío de correos de confirmación mediante Brevo (https://www.brevo.com).
 // Es opcional: si no hay configuración, la cita se guarda igual y simplemente no se envía correo.
 
 export type AppointmentEmail = {
@@ -10,13 +10,7 @@ export type AppointmentEmail = {
 
 const escapeHtml = (value: string) => value.replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char] as string))
 
-const provider = (): 'mailjet' | 'brevo' | null => {
-  if (!Netlify.env.get('MAIL_FROM_EMAIL')) return null
-  if (Netlify.env.get('MAILJET_API_KEY') && Netlify.env.get('MAILJET_SECRET_KEY')) return 'mailjet'
-  if (Netlify.env.get('BREVO_API_KEY')) return 'brevo'
-  return null
-}
-export const emailConfigured = () => provider() !== null
+export const emailConfigured = () => Boolean(Netlify.env.get('MAIL_FROM_EMAIL') && Netlify.env.get('BREVO_API_KEY'))
 
 // Límite sencillo en memoria para que el formulario público no se use para enviar spam a terceros.
 const recentByRecipient = new Map<string, number>()
@@ -69,31 +63,21 @@ export function buildAppointmentEmail({ patientName, start, specialist }: Omit<A
 
 // Devuelve true solo si el proveedor aceptó el mensaje. Nunca lanza errores: un fallo de correo no debe romper la cita.
 export async function sendAppointmentEmail(input: AppointmentEmail): Promise<boolean> {
-  const which = provider()
+  const apiKey = Netlify.env.get('BREVO_API_KEY')
   const fromEmail = Netlify.env.get('MAIL_FROM_EMAIL')
-  if (!which || !fromEmail) return false
+  if (!apiKey || !fromEmail) return false
   const fromName = Netlify.env.get('MAIL_FROM_NAME') || 'FootFisio'
   const { subject, text, html } = buildAppointmentEmail(input)
   try {
-    let response: Response
-    if (which === 'mailjet') {
-      const credentials = btoa(`${Netlify.env.get('MAILJET_API_KEY')}:${Netlify.env.get('MAILJET_SECRET_KEY')}`)
-      response = await fetch('https://api.mailjet.com/v3.1/send', {
-        method: 'POST',
-        headers: { authorization: `Basic ${credentials}`, 'content-type': 'application/json' },
-        body: JSON.stringify({ Messages: [{ From: { Email: fromEmail, Name: fromName }, To: [{ Email: input.to, Name: input.patientName }], Subject: subject, TextPart: text, HTMLPart: html }] }),
-      })
-    } else {
-      response = await fetch('https://api.brevo.com/v3/smtp/email', {
-        method: 'POST',
-        headers: { 'api-key': Netlify.env.get('BREVO_API_KEY') as string, 'content-type': 'application/json', accept: 'application/json' },
-        body: JSON.stringify({ sender: { name: fromName, email: fromEmail }, to: [{ email: input.to, name: input.patientName }], subject, htmlContent: html, textContent: text }),
-      })
-    }
-    if (!response.ok) console.error(`[email] ${which} respondió`, response.status, (await response.text().catch(() => '')).slice(0, 300))
+    const response = await fetch('https://api.brevo.com/v3/smtp/email', {
+      method: 'POST',
+      headers: { 'api-key': apiKey, 'content-type': 'application/json', accept: 'application/json' },
+      body: JSON.stringify({ sender: { name: fromName, email: fromEmail }, to: [{ email: input.to, name: input.patientName }], subject, htmlContent: html, textContent: text }),
+    })
+    if (!response.ok) console.error('[email] Brevo respondió', response.status, (await response.text().catch(() => '')).slice(0, 300))
     return response.ok
   } catch (error) {
-    console.error(`[email] No se pudo contactar con ${which}:`, error instanceof Error ? error.message : error)
+    console.error('[email] No se pudo contactar con Brevo:', error instanceof Error ? error.message : error)
     return false
   }
 }

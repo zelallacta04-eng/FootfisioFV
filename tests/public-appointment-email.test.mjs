@@ -11,12 +11,10 @@ const { buildAppointmentEmail, canSendEmail } = await import('../server/email.ts
 
 const created = []
 let brevoCalls = []
-let mailjetCalls = []
 let brevoOk = true
 globalThis.fetch = async (url, init = {}) => {
   url = String(url)
   const json = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } })
-  if (url.startsWith('https://api.mailjet.com')) { mailjetCalls.push({ auth: init.headers.authorization, body: JSON.parse(init.body) }); return json({ Messages: [{ Status: 'success' }] }) }
   if (url.startsWith('https://api.brevo.com')) { brevoCalls.push(JSON.parse(init.body)); return brevoOk ? json({ messageId: 'x' }, 201) : json({ message: 'bad' }, 401) }
   if (init.method === 'POST') { const body = JSON.parse(init.body); const table = url.includes('/mpac/') ? 'patients' : 'appointments'; created.push({ table, fields: body.fields }); return json({ records: [{ id: created.length + 10, fields: body.fields }] }) }
   if (url.includes('/musr/')) return json({ records: [{ id: 7, fields: { Nombre: 'Dra. Elena Ruiz', Rol: 'Fisioterapeuta', Estado: 'Activo' } }] })
@@ -29,7 +27,7 @@ const send = (extra = {}) => handler(new Request('https://footfisio.test/api/pub
   method: 'POST', headers: { 'content-type': 'application/json', 'x-forwarded-for': `10.0.0.${++ip}` },
   body: JSON.stringify({ name: 'Laura Sánchez', phone: '999111222', date: future(), time: '09:00', treatment: 'Valoración inicial', specialist: 'Dra. Elena Ruiz', privacyAccepted: true, ...extra }),
 }))
-const reset = () => { created.length = 0; brevoCalls = []; mailjetCalls = []; brevoOk = true }
+const reset = () => { created.length = 0; brevoCalls = []; brevoOk = true }
 
 test('sin correo: guarda la cita y no envía correo', async () => {
   reset()
@@ -79,20 +77,4 @@ test('el correo escapa HTML del nombre y no incluye el motivo clínico', () => {
 test('límite: un mismo destinatario no recibe dos correos seguidos', () => {
   assert.equal(canSendEmail('x@example.com', 'ip-a', 1000), true)
   assert.equal(canSendEmail('x@example.com', 'ip-b', 2000), false)
-})
-
-test('con claves de Mailjet usa Mailjet en lugar de Brevo', async () => {
-  reset()
-  process.env.MAILJET_API_KEY = 'mj-key'; process.env.MAILJET_SECRET_KEY = 'mj-secret'
-  try {
-    const response = await send({ email: 'mailjet@example.com' })
-    const body = await response.json()
-    assert.equal(response.status, 201)
-    assert.equal(body.emailSent, true)
-    assert.equal(brevoCalls.length, 0)
-    assert.equal(mailjetCalls.length, 1)
-    assert.equal(mailjetCalls[0].auth, `Basic ${btoa('mj-key:mj-secret')}`)
-    assert.equal(mailjetCalls[0].body.Messages[0].To[0].Email, 'mailjet@example.com')
-    assert.equal(mailjetCalls[0].body.Messages[0].From.Email, 'clinica@example.com')
-  } finally { delete process.env.MAILJET_API_KEY; delete process.env.MAILJET_SECRET_KEY }
 })
