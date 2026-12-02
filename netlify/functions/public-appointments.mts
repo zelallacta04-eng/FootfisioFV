@@ -1,5 +1,6 @@
 import { NocoDbDao } from '../../server/dao/nocodb.dao.ts'
 import { canSendEmail, emailConfigured, sendAppointmentEmail } from '../../server/email.ts'
+import { SLOT_TIMES, MIN_NOTICE_MS, allowRequest, isClosedDay, isSpecialistBusy, slotStart, validDate } from '../../server/availability.ts'
 
 const json = (status: number, body: Record<string, unknown>) => new Response(JSON.stringify(body), {
   status,
@@ -7,14 +8,11 @@ const json = (status: number, body: Record<string, unknown>) => new Response(JSO
 })
 const clean = (value: unknown) => typeof value === 'string' ? value.trim() : ''
 const emailOk = (value: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value) && value.length <= 180
-const validDate = (value: string) => {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false
-  const parsed = new Date(`${value}T00:00:00-05:00`)
-  return Number.isFinite(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value
-}
 
 export default async (request: Request) => {
   if (request.method !== 'POST') return json(405, { error: 'Método no permitido.' })
+  const client = (request.headers.get('x-forwarded-for') || 'local').split(',')[0].trim()
+  if (!allowRequest(`appointments:${client}`, 5, 15 * 60 * 1000)) return json(429, { error: 'Has enviado varias solicitudes seguidas. Espera unos minutos o llámanos.' })
   const origin = request.headers.get('origin')
   if (origin && origin !== new URL(request.url).origin) return json(403, { error: 'Origen no permitido.' })
   const length = Number(request.headers.get('content-length') || 0)
@@ -31,14 +29,18 @@ export default async (request: Request) => {
   const date = clean(input?.date)
   const time = clean(input?.time)
   const treatment = clean(input?.treatment)
-  const specialistName = clean(input?.specialist)
-  if (name.length < 3 || name.length > 120) return json(400, { error: 'Escribe tu nombre y apellidos (3 a 120 caracteres).' })
+  const specialistName = clean(input?.specialist) // vacío = sin preferencia: se asigna el primero libre
+  const dni = clean(input?.dni).replace(/\s/g, '')
+  const dniEnabled = Netlify.env.get('VITE_PACIENTES_COLUMNA_DNI') === 'true'
+  if (name.length < 3 || name.length > 120 || name.split(/\s+/).filter(Boolean).length < 2) return json(400, { error: 'Escribe tu nombre y apellidos.' })
+  if (dni && !/^\d{8}$/.test(dni)) return json(400, { error: 'El DNI debe tener 8 dígitos.' })
   if (email && !emailOk(email)) return json(400, { error: 'El correo electrónico no es válido. Corrígelo o déjalo en blanco.' })
   if (!/^\+?[0-9\s()-]{7,25}$/.test(phone)) return json(400, { error: 'Introduce un teléfono válido.' })
-  if (!validDate(date) || !/^([01]\d|2[0-3]):[0-5]\d$/.test(time)) return json(400, { error: 'La fecha u hora no son válidas.' })
-  if (new Date(`${date}T${time}:00-05:00`).getTime() < Date.now() + 30 * 60 * 1000) return json(400, { error: 'Selecciona una fecha y hora futura con al menos 30 minutos de anticipación.' })
+  if (!validDate(date) || !SLOT_TIMES.includes(time)) return json(400, { error: 'La fecha u hora no son válidas.' })
+  if (isClosedDay(date)) return json(400, { error: 'No atendemos los domingos. Elige otro día.' })
+  if (slotStart(date, time).getTime() < Date.now() + MIN_NOTICE_MS) return json(400, { error: 'Selecciona una fecha y hora futura con al menos 30 minutos de anticipación.' })
   if (!['Valoración inicial', 'Fisioterapia general', 'Fisioterapia deportiva', 'Rehabilitación', 'Terapia manual'].includes(treatment)) return json(400, { error: 'Selecciona un tratamiento válido.' })
-  if (specialistName.length < 3 || specialistName.length > 100) return json(400, { error: 'Selecciona un especialista válido.' })
+  if (specialistName && (specialistName.length < 3 || specialistName.length > 100)) return json(400, { error: 'Selecciona un especialista válido.' })
 
   const patientsId = Netlify.env.get('VITE_TABLA_PACIENTES') || 'mlqf74weyevurqj'
   const appointmentsId = Netlify.env.get('VITE_TABLA_CITAS') || 'm48u0ofafewkaep'
@@ -48,30 +50,23 @@ export default async (request: Request) => {
     const appointmentsDao = new NocoDbDao(appointmentsId)
     const usersDao = new NocoDbDao(usersId)
     const [patients, appointments, users] = await Promise.all([patientsDao.list(), appointmentsDao.list(), usersDao.list()])
-    const specialist = users.find(row => String(row.fields.Nombre || '').trim().toLocaleLowerCase() === specialistName.toLocaleLowerCase()
-      && ['Fisioterapeuta', 'therapist'].includes(String(row.fields.Rol)) && ['Activo', 'active', true, 1].includes(row.fields.Estado as any))
-    if (!specialist) return json(400, { error: 'El especialista seleccionado no está disponible. Contacta con la clínica.' })
-
-    const start = new Date(`${date}T${time}:00-05:00`)
+    const start = slotStart(date, time)
     const end = start.getTime() + 50 * 60 * 1000
-    const conflict = appointments.some(row => {
-      const f = row.fields
-      if (String(f.Estado) === 'Cancelada') return false
-      const linked = Array.isArray(f.Especialista) ? f.Especialista[0]?.id : (f.Especialista as any)?.id ?? f.Especialista
-      if (Number(linked) !== Number(specialist.id)) return false
-      const currentStart = new Date(String(f['Fecha y hora'] || '')).getTime()
-      const durationSeconds = Number(f.Duración || 3000)
-      const currentEnd = currentStart + (durationSeconds / 60) * 1000
-      return Number.isFinite(currentStart) && start.getTime() < currentEnd && end > currentStart
-    })
-    if (conflict) return json(409, { error: 'Ese horario ya no está disponible. Elige otra hora.' })
+    const therapists = users.filter(row => ['Fisioterapeuta', 'therapist'].includes(String(row.fields.Rol)) && ['Activo', 'active', true, 1].includes(row.fields.Estado as any))
+    const pool = specialistName
+      ? therapists.filter(row => String(row.fields.Nombre || '').trim().toLocaleLowerCase() === specialistName.toLocaleLowerCase())
+      : therapists
+    if (!pool.length) return json(400, { error: 'El especialista seleccionado no está disponible. Contacta con la clínica.' })
+    const specialist = pool.find(row => !isSpecialistBusy(appointments, row.id, start.getTime(), end))
+    if (!specialist) return json(409, { error: 'Ese horario ya no está disponible. Elige otra hora.' })
 
     const digits = (value: unknown) => String(value || '').replace(/\D/g, '')
     const sameName = (row: { fields: Record<string, unknown> }) => `${row.fields.Nombres || ''} ${row.fields.Apellidos || ''}`.trim().toLocaleLowerCase() === name.toLocaleLowerCase()
     // Con correo se busca por correo; sin correo se busca por teléfono y nombre para no duplicar pacientes.
-    let patient = email
-      ? patients.find(row => String(row.fields.Correo || '').trim().toLowerCase() === email)
-      : patients.find(row => digits(row.fields['Teléfono']) === digits(phone) && sameName(row))
+    let patient = (dniEnabled && dni ? patients.find(row => String(row.fields.DNI || '').trim() === dni) : undefined)
+      ?? (email
+        ? patients.find(row => String(row.fields.Correo || '').trim().toLowerCase() === email)
+        : patients.find(row => digits(row.fields['Teléfono']) === digits(phone) && sameName(row)))
     if (!patient) {
       const nameParts = name.split(/\s+/).filter(Boolean)
       const nombres = nameParts.shift() || name
@@ -81,6 +76,7 @@ export default async (request: Request) => {
         Apellidos: apellidos,
         'Teléfono': phone,
         Correo: email || null,
+        ...(dniEnabled && dni ? { DNI: dni } : {}),
         'Condición': treatment,
         Estado: 'Activo',
       })
@@ -96,10 +92,9 @@ export default async (request: Request) => {
     // Correo opcional: solo se envía si la persona lo escribió y el servicio está configurado.
     let emailSent = false
     if (email && emailConfigured()) {
-      const client = (request.headers.get('x-forwarded-for') || 'local').split(',')[0].trim()
       if (canSendEmail(email, client)) emailSent = await sendAppointmentEmail({ to: email, patientName: name, start, specialist: String(specialist.fields.Nombre || specialistName) })
     }
-    return json(201, { ok: true, appointmentId: appointment.id, status: 'En espera', emailSent, message: 'Solicitud registrada. Recepción debe confirmar la cita.' })
+    return json(201, { ok: true, appointmentId: appointment.id, status: 'En espera', emailSent, specialist: String(specialist.fields.Nombre || specialistName), date, time, message: 'Solicitud registrada. Recepción debe confirmar la cita.' })
   } catch (error) {
     return json(503, { error: 'No se pudo registrar la solicitud en este momento. Inténtalo más tarde.' })
   }

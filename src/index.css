@@ -362,3 +362,16 @@ img, svg, video { max-width: 100%; }
   .public-section, .about-section, .cta-public, .public-footer { padding-left: 16px; padding-right: 16px; }
   .cta-public button { width: 100%; justify-content: center; }
 }
+
+/* Barra de perfiles al inicio de la web: paciente (sin login) a la izquierda, personal a la derecha */
+.role-bar { background:#162d20; color:#d8f3dc; }
+.role-bar-inner { display:flex; align-items:center; justify-content:space-between; gap:16px; flex-wrap:wrap; padding:9px clamp(22px,6vw,88px); }
+.role-patient { display:flex; align-items:center; gap:8px; border:0; background:#52b788; color:#0f2a1b; font:700 13px Inter,sans-serif; padding:8px 14px; border-radius:999px; cursor:pointer; }
+.role-patient small { font-weight:500; font-size:12px; opacity:.8; }
+.role-patient:hover { background:#74c69d; }
+.role-staff { display:flex; align-items:center; gap:6px; flex-wrap:wrap; }
+.role-staff span { font-size:12px; color:#95c9ad; margin-right:6px; }
+.role-staff button { border:1px solid rgba(255,255,255,.28); background:transparent; color:#fff; font:600 12.5px Inter,sans-serif; padding:7px 13px; border-radius:999px; cursor:pointer; }
+.role-staff button:hover { background:rgba(255,255,255,.12); }
+.role-patient:focus-visible,.role-staff button:focus-visible { outline:2px solid #fff; outline-offset:2px; }
+@media(max-width:650px){ .role-bar-inner { padding:10px 16px; } .role-patient small { display:none; } .role-staff span { width:100%; margin:0 0 2px; } .role-staff button { padding:6px 11px; } }

@@ -1,5 +1,6 @@
 import { NocoDbDao } from '../dao/nocodb.dao.ts'
 import type { AppointmentInput, PatientInput, SpecialistInput } from '../models/clinic.ts'
+import { isSpecialistBusy } from '../availability.ts'
 
 const clean = (v: unknown) => typeof v === 'string' ? v.trim() : ''
 const validEmail = (v: string) => !v || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v)
@@ -71,11 +72,7 @@ export class ClinicService {
     const motivo = clean(input.motivo); if (motivo.length < 3 || motivo.length > 300) throw new Error('El motivo debe tener entre 3 y 300 caracteres.')
     const end = date.getTime() + input.duracionMinutos * 60000
     const existing = await this.appointments.list()
-    const conflict = existing.some(r => {
-      const f = r.fields; if (String(f.Estado) === 'Cancelada' || Number((f.Especialista as any)?.[0]?.id ?? f.Especialista) !== input.especialistaId) return false
-      const start = new Date(String(f['Fecha y hora'])).getTime(); const duration = Number(f.Duración || 3000) / 60 * 1000
-      return Number.isFinite(start) && date.getTime() < start + duration && end > start
-    })
+    const conflict = isSpecialistBusy(existing, input.especialistaId, date.getTime(), end)
     if (conflict) throw new Error('El especialista ya tiene una cita en ese horario.')
     return this.appointments.create({ Paciente: [{ id: input.pacienteId }], Especialista: [{ id: input.especialistaId }], 'Fecha y hora': date.toISOString(), Duración: input.duracionMinutos * 60, Motivo: motivo, Estado: input.estado || 'Pendiente' })
   }

@@ -54,3 +54,21 @@ VITE_TABLA_HISTORIAL, VITE_TABLA_SECUENCIAS. Ponlas en .env.local (local) y en C
 Con `npm run dev`, Vite hace de intermediario en /api/nocodb usando NOCODB_API_TOKEN de .env.local
 (sin prefijo VITE_), igual que la función de Cloudflare. La función solo permite rutas de datos
 (/api/v3/data/...) y la lectura de tablas; opcionalmente fija NOCODB_BASE_ID para aceptar una sola base.
+
+## DNI opcional en la solicitud pública de citas
+
+El formulario público puede pedir el DNI (opcional, 8 dígitos) para encontrar la ficha de un paciente que ya existe y evitar duplicados.
+Está **apagado por defecto**. Para activarlo:
+
+1. En la tabla `Pacientes` de NocoDB crea una columna de texto llamada `DNI`.
+2. Define la variable de entorno `VITE_PACIENTES_COLUMNA_DNI=true` (Netlify o Render) y vuelve a compilar/publicar.
+
+Con la columna activa:
+- **Web pública:** el DNI es opcional (8 dígitos).
+- **Recepción (panel interno):** el DNI es obligatorio al registrar o editar un paciente. Los pacientes que llegan desde la web sin DNI deben completarlo la primera vez que recepción abre su ficha.
+
+Hasta que hagas ambas cosas, ni la web ni el panel muestran el campo y el servidor no guarda ni envía ningún DNI.
+
+## Horario de atención de la solicitud pública
+
+Las horas ofrecidas, el cierre de los domingos y el aviso mínimo de 30 minutos están en `server/availability.ts` (`SLOT_TIMES`). Cambia ahí las horas si el horario de la clínica cambia.

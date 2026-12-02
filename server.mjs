@@ -16,6 +16,7 @@ const handlers = {
   clinical: (await import('./netlify/functions/clinical.mts')).default,
   publicAppointments: (await import('./netlify/functions/public-appointments.mts')).default,
   publicSpecialists: (await import('./netlify/functions/public-specialists.mts')).default,
+  publicAvailability: (await import('./netlify/functions/public-availability.mts')).default,
 }
 
 function route(pathname) {
@@ -25,6 +26,7 @@ function route(pathname) {
   if (pathname === '/api/clinical' || pathname.startsWith('/api/clinical/')) return handlers.clinical
   if (pathname === '/api/public/appointments') return handlers.publicAppointments
   if (pathname === '/api/public/specialists') return handlers.publicSpecialists
+  if (pathname === '/api/public/availability') return handlers.publicAvailability
   return null
 }
 

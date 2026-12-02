@@ -12,8 +12,8 @@ type AppointmentStatus = 'Atendida' | 'Confirmada' | 'En espera' | 'Cancelada'
 type PaymentStatus = 'Pagado' | 'Pendiente' | 'Vencido'
 type ActiveStatus = 'Activo' | 'Inactivo'
 
-interface Appointment { id: number; date?: string; time: string; duration: string; patient: string; email?: string; phone?: string; initials: string; color: string; treatment: string; doctor: string; status: AppointmentStatus; privacyAccepted?: boolean; website?: string }
-interface Patient { id: number; name: string; initials: string; color: string; age: number; phone: string; email: string; condition: string; doctor: string; status: ActiveStatus; lastVisit: string }
+interface Appointment { id: number; date?: string; time: string; duration: string; patient: string; email?: string; phone?: string; initials: string; color: string; treatment: string; doctor: string; status: AppointmentStatus; privacyAccepted?: boolean; website?: string; dni?: string }
+interface Patient { id: number; name: string; initials: string; color: string; age: number; phone: string; email: string; condition: string; doctor: string; status: ActiveStatus; lastVisit: string; dni?: string }
 interface Payment { id: number; patient: string; concept: string; amount: number; date: string; status: PaymentStatus; method: string }
 interface HistoryEntry { id: number; patient: string; date: string; diagnosis: string; treatment: string; doctor: string; session: number; notes: string }
 interface UserRecord { id: number; name: string; initials: string; color: string; role: string; email: string; phone: string; status: ActiveStatus }
@@ -80,20 +80,23 @@ const soloCelular = (v?: string) => {
 }
 const celularInicial = (v?: string) => { const d = (v || '').replace(/\D/g, ''); return d.length > 9 ? d.slice(-9) : d }
 const formatoCelular = (d: string) => d.length === 9 ? `+51 ${d.slice(0,3)} ${d.slice(3,6)} ${d.slice(6)}` : ''
-function PhoneInput({ value, onChange, required, disabled }: { value: string; onChange: (v: string) => void; required?: boolean; disabled?: boolean }) {
-  const incompleto = value.length > 0 && value.length < 9
+function PhoneInput({ value, onChange, required, disabled, id, invalid, quiet, onBlur }: { value: string; onChange: (v: string) => void; required?: boolean; disabled?: boolean; id?: string; invalid?: boolean; quiet?: boolean; onBlur?: () => void }) {
+  const incompleto = !quiet && value.length > 0 && value.length < 9
   return (
     <div>
       <div style={{ position:'relative', opacity: disabled ? 0.6 : 1 }}>
         <span style={{ position:'absolute', left:14, top:'50%', transform:'translateY(-50%)', fontSize:14, fontWeight:600, color:'#456657', pointerEvents:'none' }}>+51</span>
-        <input type="text" inputMode="numeric" autoComplete="tel-national" pattern="[0-9]{9}" title="Ingresa los 9 dígitos del celular" value={value} disabled={disabled} required={required}
-          onChange={e => onChange(soloCelular(e.target.value))} placeholder="999 999 999" style={{ paddingLeft:52 }} />
+        <input id={id} name={id ? 'tel' : undefined} type="text" inputMode="numeric" autoComplete="tel-national" pattern="[0-9]{9}" title="Ingresa los 9 dígitos del celular" value={value} disabled={disabled} required={required}
+          aria-invalid={invalid || undefined} onBlur={onBlur}
+          onChange={e => onChange(soloCelular(e.target.value))} placeholder="999 999 999" style={{ paddingLeft:52, ...(invalid ? { borderColor:'#dc2626' } : {}) }} />
       </div>
       {incompleto && <span style={{ display:'block', marginTop:5, color:'#b91c1c', fontSize:12 }}>Ingresa los 9 dígitos del celular ({value.length}/9)</span>}
     </div>
   )
 }
 let nextId = 100
+// Se activa cuando la tabla Pacientes ya tiene la columna DNI (misma variable que usa el servidor).
+const DNI_HABILITADO = import.meta.env.VITE_PACIENTES_COLUMNA_DNI === 'true'
 
 // ─── Icons ─────────────────────────────────────────────────────────────────
 
@@ -222,11 +225,12 @@ function Modal({ title, onClose, children, wide }: { title: string; onClose: () 
   )
 }
 
-function FormField({ label, children }: { label: string; children: React.ReactNode }) {
+function FormField({ label, children, htmlFor, error, errorId }: { label: string; children: React.ReactNode; htmlFor?: string; error?: string; errorId?: string }) {
   return (
     <div>
-      <label style={{ display:'block', fontSize:13, fontWeight:600, color:'#2d3748', marginBottom:6 }}>{label}</label>
+      <label htmlFor={htmlFor} style={{ display:'block', fontSize:13, fontWeight:600, color:'#2d3748', marginBottom:6 }}>{label}</label>
       {children}
+      {error && <span id={errorId} role="alert" style={{ display:'block', marginTop:6, color:'#b91c1c', fontSize:12 }}>{error}</span>}
     </div>
   )
 }
@@ -306,18 +310,21 @@ function PatientForm({ initial, doctorNames = [], onSave, onClose }: {
 }) {
   const [form, setForm] = useState({
     name: initial?.name ?? '', age: String(initial?.age ?? ''), phone: celularInicial(initial?.phone),
-    email: initial?.email ?? '', condition: initial?.condition ?? '',
+    email: initial?.email ?? '', condition: initial?.condition ?? '', dni: initial?.dni ?? '',
     doctor: initial?.doctor ?? doctorNames[0] ?? '', status: initial?.status ?? 'Activo' as ActiveStatus,
   })
+  const [dniError,setDniError] = useState('')
   const set = (k: string, v: string) => setForm(f => ({ ...f, [k]: v }))
   const handleSave = () => {
     if (!form.name || !form.condition) return
     if (form.phone && form.phone.length !== 9) return
+    // En recepción el DNI es obligatorio (en la web de solicitud de citas es opcional).
+    if (DNI_HABILITADO && !/^\d{8}$/.test(form.dni)) { setDniError(form.dni ? 'El DNI debe tener 8 dígitos.' : 'El DNI es obligatorio para registrar al paciente en recepción.'); return }
     onSave({
       id: initial?.id ?? ++nextId, name: form.name, initials: getInitials(form.name),
       color: initial?.color ?? AVATAR_COLORS[nextId % AVATAR_COLORS.length],
       age: parseInt(form.age) || 0, phone: formatoCelular(form.phone), email: form.email,
-      condition: form.condition, doctor: form.doctor, status: form.status as ActiveStatus,
+      condition: form.condition, doctor: form.doctor, status: form.status as ActiveStatus, dni: DNI_HABILITADO ? form.dni : initial?.dni,
       lastVisit: initial?.lastVisit ?? new Date().toLocaleDateString('es-PE'),
     })
     onClose()
@@ -333,6 +340,11 @@ function PatientForm({ initial, doctorNames = [], onSave, onClose }: {
           <FormField label="Teléfono"><PhoneInput value={form.phone} onChange={v => set('phone', v)} /></FormField>
           <FormField label="Correo electrónico"><input type="email" value={form.email} onChange={e => set('email', e.target.value)} placeholder="correo@email.com" /></FormField>
         </FormRow>
+        {DNI_HABILITADO && (
+          <FormField label="DNI (obligatorio)" htmlFor="pf-dni" error={dniError} errorId="pf-dni-err">
+            <input id="pf-dni" type="text" inputMode="numeric" maxLength={8} value={form.dni} onChange={e => { set('dni', e.target.value.replace(/\D/g, '').slice(0, 8)); setDniError('') }} placeholder="8 dígitos" aria-invalid={!!dniError} style={dniError ? { borderColor:'#dc2626' } : undefined} />
+          </FormField>
+        )}
         <FormField label="Condición / Motivo de consulta"><input type="text" value={form.condition} onChange={e => set('condition', e.target.value)} placeholder="Ej. Lumbalgia mecánica" /></FormField>
         <FormRow>
           <FormField label="Especialista asignado">
@@ -926,7 +938,7 @@ function LockScreen({ userName, userEmail, userRole, onUnlock, onLogout }: { use
 }
 
 // ─── Sitio público de la clínica ────────────────────────────────────────────
-function LandingPage({ onBook, onStaff }: { onBook: () => void; onStaff: () => void }) {
+function LandingPage({ onBook, onStaff, onRole }: { onBook: () => void; onStaff: () => void; onRole: (role: Role) => void }) {
   const services = [
     { n:'Fisioterapia traumatológica', d:'Acompañamiento en lesiones musculares, articulares y recuperación postoperatoria.', img:'https://images.unsplash.com/photo-1576091160399-112ba8d25d1d?w=900&auto=format&fit=crop' },
     { n:'Rehabilitación deportiva', d:'Recuperación progresiva para volver a entrenar y practicar deporte con seguridad.', img:'https://images.unsplash.com/photo-1538805060514-97d9cc17730c?w=900&auto=format&fit=crop' },
@@ -940,10 +952,20 @@ function LandingPage({ onBook, onStaff }: { onBook: () => void; onStaff: () => v
     fetch('/api/public/specialists').then(response => response.ok ? response.json() : Promise.reject()).then(body => { if (active && Array.isArray(body.data)) setPublicSpecialists(body.data) }).catch(() => {})
     return () => { active = false }
   }, [])
+  const staffRoles: { role: Role; label: string }[] = [{ role:'receptionist', label:'Recepcionista' }, { role:'therapist', label:'Terapeuta' }, { role:'admin', label:'Administrador' }]
   return <div className="public-site">
+    <div className="role-bar">
+      <div className="role-bar-inner">
+        <button className="role-patient" onClick={onBook}><Ic.Calendar /> Soy paciente <small>Pide tu cita, sin iniciar sesión</small></button>
+        <nav className="role-staff" aria-label="Acceso del personal de la clínica">
+          <span>Personal de la clínica</span>
+          {staffRoles.map(item => <button key={item.role} onClick={() => onRole(item.role)}>{item.label}</button>)}
+        </nav>
+      </div>
+    </div>
     <header className="public-header"><a className="brand" href="#inicio"><PulseLogo/><span>foot<span>fisio</span><small>CLÍNICA DE FISIOTERAPIA</small></span></a>
       <button className="mobile-menu" onClick={()=>setMenu(v=>!v)} aria-label="Abrir menú">☰</button>
-      <nav className={menu?'open':''}><a href="#servicios" onClick={()=>setMenu(false)}>Servicios</a><a href="#nosotros" onClick={()=>setMenu(false)}>Nosotros</a><a href="#equipo" onClick={()=>setMenu(false)}>Especialistas</a><a href="#contacto" onClick={()=>setMenu(false)}>Contacto</a><button className="btn-secondary" onClick={onStaff}>Acceso del personal</button><button className="btn-primary" onClick={onBook}>Reservar cita</button></nav>
+      <nav className={menu?'open':''}><a href="#servicios" onClick={()=>setMenu(false)}>Servicios</a><a href="#nosotros" onClick={()=>setMenu(false)}>Nosotros</a><a href="#equipo" onClick={()=>setMenu(false)}>Especialistas</a><a href="#contacto" onClick={()=>setMenu(false)}>Contacto</a><button className="btn-primary" onClick={onBook}>Reservar cita</button></nav>
     </header>
     <section id="inicio" className="hero-public"><div className="hero-copy"><span className="eyebrow">MOVIMIENTO · BIENESTAR · RECUPERACIÓN</span><h1>Vuelve a moverte.<br/><em>Vuelve a sentirte bien.</em></h1><p>En FootFisio te acompañamos con atención fisioterapéutica personalizada, objetivos claros y un plan de recuperación adaptado a ti.</p><div className="hero-actions"><button className="btn-primary" onClick={onBook}>Reserva tu valoración <Ic.Arrow/></button><a href="#servicios">Conoce nuestros servicios</a></div><div className="hero-trust"><span>✓ Atención personalizada</span><span>✓ Plan según tu valoración</span><span>✓ Seguimiento de evolución</span></div></div><div className="hero-photo"><img src="https://images.unsplash.com/photo-1576091160550-2173dba999ef?w=1200&auto=format&fit=crop" alt="Atención de fisioterapia en clínica"/><div className="photo-note"><strong>Tu recuperación importa</strong><span>Un paso a la vez, contigo en cada etapa.</span></div></div></section>
     <section className="intro-strip"><div><strong>Atención centrada en la persona</strong><span>Escuchamos tus necesidades y construimos contigo el camino de recuperación.</span></div><div><strong>Objetivos claros</strong><span>Seguimiento de avances y adaptación del tratamiento.</span></div><div><strong>Movimiento con confianza</strong><span>Educación y ejercicio terapéutico para tu día a día.</span></div></section>
@@ -957,17 +979,43 @@ function LandingPage({ onBook, onStaff }: { onBook: () => void; onStaff: () => v
 
 // ─── Public booking ────────────────────────────────────────────────────────
 
-function PublicBooking({ onBack, onBook }: { onBack: () => void; onBook: (appointment: Appointment) => Promise<boolean> }) {
-  const today = new Date().toISOString().slice(0, 10)
-  const [sent, setSent] = useState(false)
-  const [emailSent, setEmailSent] = useState(false)
+const CLINIC_PHONE = '+51 903 441 913'
+const CLINIC_TEL = 'tel:+51903441913'
+const CLINIC_WHATSAPP = 'https://wa.me/51903441913'
+type Slot = { time: string; available: boolean }
+type BookingResult = { emailSent: boolean; appointmentId?: number; specialist?: string }
+const limaToday = () => new Date(Date.now() - 5 * 3600 * 1000).toISOString().slice(0, 10)
+const isSunday = (date: string) => new Date(`${date}T12:00:00-05:00`).getUTCDay() === 0
+const icsEscape = (text: string) => text.replace(/[\\;,]/g, m => `\\${m}`)
+function downloadCalendar(date: string, time: string, specialist: string, treatment: string) {
+  const start = new Date(`${date}T${time}:00-05:00`)
+  const end = new Date(start.getTime() + 50 * 60 * 1000)
+  const stamp = (d: Date) => d.toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '')
+  const lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//FootFisio//Solicitud de cita//ES', 'BEGIN:VEVENT',
+    `UID:${stamp(start)}-${Math.random().toString(36).slice(2)}@footfisio`, `DTSTAMP:${stamp(new Date())}`, `DTSTART:${stamp(start)}`, `DTEND:${stamp(end)}`,
+    `SUMMARY:${icsEscape('Cita en FootFisio (pendiente de confirmar)')}`, `DESCRIPTION:${icsEscape(`${treatment}${specialist ? ` con ${specialist}` : ''}. Recepción te confirmará la cita.`)}`,
+    'LOCATION:Ca. Schell 381\\, Miraflores', 'END:VEVENT', 'END:VCALENDAR']
+  const url = URL.createObjectURL(new Blob([lines.join('\r\n')], { type: 'text/calendar;charset=utf-8' }))
+  const link = document.createElement('a'); link.href = url; link.download = 'cita-footfisio.ics'; link.click()
+  setTimeout(() => URL.revokeObjectURL(url), 1000)
+}
+
+function PublicBooking({ onBack, onBook }: { onBack: () => void; onBook: (appointment: Appointment) => Promise<BookingResult> }) {
+  const today = limaToday()
+  const [result, setResult] = useState<BookingResult | null>(null)
   const [form, setForm] = useState({
-    patient:'', email:'', phone:'', date:today, time:'09:00',
-    treatment:'Valoración inicial', doctor:'',
+    patient:'', phone:'', email:'', dni:'', treatment:'Valoración inicial', doctor:'', date:today, time:'',
   })
   const [privacyAccepted,setPrivacyAccepted] = useState(false)
+  const [touched,setTouched] = useState<Record<string, boolean>>({})
+  const [submitted,setSubmitted] = useState(false)
   const [specialists,setSpecialists] = useState<string[]>([])
   const [specialistsLoading,setSpecialistsLoading] = useState(true)
+  const [askDni,setAskDni] = useState(false)
+  const [slots,setSlots] = useState<Slot[]>([])
+  const [slotsLoading,setSlotsLoading] = useState(false)
+  const [slotsError,setSlotsError] = useState('')
+  const [slotsVersion,setSlotsVersion] = useState(0)
   const [error,setError] = useState('')
   const [submitting,setSubmitting] = useState(false)
   useEffect(() => {
@@ -975,33 +1023,70 @@ function PublicBooking({ onBack, onBook }: { onBack: () => void; onBook: (appoin
     fetch('/api/public/specialists').then(async response => {
       const body = await response.json().catch(() => ({}))
       if (!response.ok) throw new Error(body.error || 'No se pudieron cargar los especialistas.')
-      return Array.isArray(body.data) ? body.data.map((item: { name: string }) => item.name).filter(Boolean) : []
-    }).then(names => { if (active) { setSpecialists(names); setForm(current => ({ ...current, doctor: current.doctor || names[0] || '' })) } })
-      .catch(() => { if (active) setError('No se pudo cargar el equipo profesional. Inténtalo más tarde.') })
+      return body
+    }).then(body => {
+      if (!active) return
+      setSpecialists(Array.isArray(body.data) ? body.data.map((item: { name: string }) => item.name).filter(Boolean) : [])
+      setAskDni(body.askDni === true)
+    }).catch(() => { if (active) setError('No se pudo cargar el equipo profesional. Inténtalo más tarde o llámanos.') })
       .finally(() => { if (active) setSpecialistsLoading(false) })
     return () => { active = false }
   }, [])
+  // Horas libres según fecha y especialista ("sin preferencia" = cualquiera con hueco).
+  useEffect(() => {
+    if (!form.date || form.date < today || isSunday(form.date)) { setSlots([]); setSlotsError(''); return }
+    let active = true
+    setSlotsLoading(true); setSlotsError('')
+    fetch(`/api/public/availability?date=${encodeURIComponent(form.date)}&specialist=${encodeURIComponent(form.doctor)}`).then(async response => {
+      const body = await response.json().catch(() => ({}))
+      if (!response.ok) throw new Error(body.error || 'No se pudo consultar la disponibilidad.')
+      return Array.isArray(body.data) ? body.data as Slot[] : []
+    }).then(list => {
+      if (!active) return
+      setSlots(list)
+      setForm(current => list.some(slot => slot.time === current.time && slot.available) ? current : { ...current, time:'' })
+    }).catch(cause => { if (active) { setSlots([]); setSlotsError(cause instanceof Error ? cause.message : 'No se pudo consultar la disponibilidad.') } })
+      .finally(() => { if (active) setSlotsLoading(false) })
+    return () => { active = false }
+  }, [form.date, form.doctor, slotsVersion, today])
   const set = (key: string, value: string) => setForm(current => ({ ...current, [key]: value }))
-  const submit = async (event: React.FormEvent) => {
+  const touch = (key: string) => setTouched(current => ({ ...current, [key]: true }))
+  const errors: Record<string, string> = {}
+  if (form.patient.trim().split(/\s+/).filter(Boolean).length < 2) errors.patient = 'Escribe tu nombre y apellidos.'
+  if (!/^9\d{8}$/.test(form.phone)) errors.phone = form.phone.length === 9 ? 'El celular debe empezar con 9.' : 'Ingresa tu celular de 9 dígitos.'
+  if (form.email.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email.trim())) errors.email = 'Revisa el correo o déjalo en blanco.'
+  if (askDni && form.dni && !/^\d{8}$/.test(form.dni)) errors.dni = 'El DNI tiene 8 dígitos.'
+  if (!form.date) errors.date = 'Elige una fecha.'
+  else if (form.date < today) errors.date = 'Elige hoy o una fecha futura.'
+  else if (isSunday(form.date)) errors.date = 'No atendemos los domingos. Elige otro día.'
+  if (!form.time) errors.time = 'Elige una hora disponible.'
+  if (!privacyAccepted) errors.privacy = 'Debes aceptar para poder enviar la solicitud.'
+  const show = (key: string) => (touched[key] || submitted) ? errors[key] : undefined
+  const invalid = (key: string) => show(key) ? { borderColor:'#dc2626' } : undefined
+  const submit = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault()
-    setError('')
-    if (form.phone.length !== 9) { setError('Ingresa tu celular de 9 dígitos.'); return }
+    setError(''); setSubmitted(true)
+    const first = ['patient','phone','email','dni','date','time','privacy'].find(key => errors[key])
+    if (first) { document.getElementById(`bk-${first}`)?.focus(); document.getElementById(`bk-${first}`)?.scrollIntoView({ block:'center', behavior:'smooth' }); return }
     setSubmitting(true)
     const id = ++nextId
     const website = (event.currentTarget.elements.namedItem('website') as HTMLInputElement | null)?.value || ''
     try {
-      const result = await onBook({
-        id, date:form.date, time:form.time, duration:'50 min', patient:form.patient,
-        email:form.email, phone:formatoCelular(form.phone), initials:getInitials(form.patient),
+      const outcome = await onBook({
+        id, date:form.date, time:form.time, duration:'50 min', patient:form.patient.trim(),
+        email:form.email.trim(), phone:formatoCelular(form.phone), initials:getInitials(form.patient),
         color:AVATAR_COLORS[id % AVATAR_COLORS.length], treatment:form.treatment,
-        doctor:form.doctor, status:'En espera', privacyAccepted, website,
+        doctor:form.doctor, status:'En espera', privacyAccepted, website, dni:form.dni,
       })
-      setEmailSent(Boolean(result))
-      setSent(true)
+      setResult(outcome)
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'No se pudo enviar la solicitud. Inténtalo nuevamente.')
+      setSlotsVersion(v => v + 1) // por si el horario se ocupó mientras llenabas el formulario
     } finally { setSubmitting(false) }
   }
+  const noSpecialists = !specialistsLoading && specialists.length === 0
+  const sent = result !== null
+  const assigned = result?.specialist || form.doctor
 
   return (
     <div className="booking-split" style={{ minHeight:'100vh', background:'#f0f4f1', display:'grid', gridTemplateColumns:'minmax(300px, 0.9fr) minmax(480px, 1.1fr)' }}>
@@ -1039,61 +1124,101 @@ function PublicBooking({ onBack, onBook }: { onBack: () => void; onBook: (appoin
             <>
               <div style={{ marginBottom:28 }}>
                 <h2 style={{ fontSize:28, color:'#162d20', margin:'0 0 6px' }}>Solicita tu cita</h2>
-                <p style={{ color:'#6b8c78', fontSize:14, margin:0 }}>Completa tus datos y selecciona una fecha disponible.</p>
+                <p style={{ color:'#4f6b5b', fontSize:14, margin:0 }}>Cuéntanos quién eres y elige entre las horas disponibles.</p>
               </div>
-              <form className="booking-form" onSubmit={submit} style={{ background:'white', border:'1px solid #e2ebe5', borderRadius:18, padding:28, boxShadow:'0 18px 50px rgba(22,45,32,0.08)', display:'flex', flexDirection:'column', gap:18 }}>
+              <form className="booking-form" onSubmit={submit} noValidate style={{ background:'white', border:'1px solid #e2ebe5', borderRadius:18, padding:28, boxShadow:'0 18px 50px rgba(22,45,32,0.08)', display:'flex', flexDirection:'column', gap:18 }}>
                 <input type="text" name="website" tabIndex={-1} autoComplete="off" aria-hidden="true" style={{ position:'absolute', left:'-10000px', width:1, height:1 }} />
-                <FormField label="Nombre y apellidos">
-                  <input type="text" value={form.patient} onChange={e => set('patient', e.target.value)} placeholder="Ej. Laura Sánchez" required />
+                <FormField label="Nombre y apellidos" htmlFor="bk-patient" error={show('patient')} errorId="bk-patient-err">
+                  <input id="bk-patient" name="name" autoComplete="name" type="text" value={form.patient} onChange={e => set('patient', e.target.value)} onBlur={() => touch('patient')} placeholder="Ej. Laura Sánchez" aria-invalid={!!show('patient')} aria-describedby={show('patient') ? 'bk-patient-err' : undefined} style={invalid('patient')} />
                 </FormField>
                 <FormRow>
-                  <FormField label="Correo electrónico (opcional)">
-                    <input type="email" value={form.email} onChange={e => set('email', e.target.value)} placeholder="tu@correo.com" />
-                    <span style={{ display:'block', marginTop:6, color:'#6b8c78', fontSize:12 }}>Si lo escribes, te enviaremos un correo con los datos de tu solicitud.</span>
+                  <FormField label="Celular" htmlFor="bk-phone" error={show('phone')} errorId="bk-phone-err">
+                    <PhoneInput id="bk-phone" value={form.phone} onChange={v => set('phone', v)} onBlur={() => touch('phone')} invalid={!!show('phone')} quiet />
                   </FormField>
-                  <FormField label="Teléfono">
-                    <PhoneInput value={form.phone} onChange={v => set('phone', v)} required />
-                  </FormField>
-                </FormRow>
-                <FormRow>
-                  <FormField label="Fecha preferida">
-                    <input type="date" min={today} value={form.date} onChange={e => set('date', e.target.value)} required />
-                  </FormField>
-                  <FormField label="Hora preferida">
-                    <select value={form.time} onChange={e => set('time', e.target.value)}>
-                      {['09:00','10:30','11:45','14:00','15:30','17:00'].map(time => <option key={time}>{time}</option>)}
-                    </select>
+                  <FormField label="Correo electrónico (opcional)" htmlFor="bk-email" error={show('email')} errorId="bk-email-err">
+                    <input id="bk-email" name="email" autoComplete="email" type="email" value={form.email} onChange={e => set('email', e.target.value)} onBlur={() => touch('email')} placeholder="tu@correo.com" aria-invalid={!!show('email')} style={invalid('email')} />
+                    {!show('email') && <span style={{ display:'block', marginTop:6, color:'#4f6b5b', fontSize:12 }}>Si lo escribes, te enviaremos un correo con los datos de tu solicitud.</span>}
                   </FormField>
                 </FormRow>
-                <FormField label="Motivo de la consulta">
-                  <select value={form.treatment} onChange={e => set('treatment', e.target.value)}>
+                {askDni && (
+                  <FormField label="DNI (opcional)" htmlFor="bk-dni" error={show('dni')} errorId="bk-dni-err">
+                    <input id="bk-dni" name="dni" type="text" inputMode="numeric" autoComplete="off" maxLength={8} value={form.dni} onChange={e => set('dni', e.target.value.replace(/\D/g, '').slice(0, 8))} onBlur={() => touch('dni')} placeholder="8 dígitos" aria-invalid={!!show('dni')} style={invalid('dni')} />
+                    <span style={{ display:'block', marginTop:6, color:'#4f6b5b', fontSize:12 }}>Nos ayuda a encontrar tu ficha si ya te atendiste con nosotros. Si prefieres, puedes darlo en recepción.</span>
+                  </FormField>
+                )}
+                <FormField label="Motivo de la consulta" htmlFor="bk-treatment">
+                  <select id="bk-treatment" value={form.treatment} onChange={e => set('treatment', e.target.value)}>
                     {['Valoración inicial','Fisioterapia general','Fisioterapia deportiva','Rehabilitación','Terapia manual'].map(item => <option key={item}>{item}</option>)}
                   </select>
                 </FormField>
-                <FormField label="Especialista">
-                  <select value={form.doctor} onChange={e => set('doctor', e.target.value)} required disabled={specialistsLoading || specialists.length === 0}>
-                    <option value="">{specialistsLoading ? 'Cargando especialistas…' : 'Selecciona un especialista'}</option>
+                <FormField label="Especialista" htmlFor="bk-doctor">
+                  <select id="bk-doctor" value={form.doctor} onChange={e => set('doctor', e.target.value)} disabled={specialistsLoading || noSpecialists}>
+                    <option value="">{specialistsLoading ? 'Cargando especialistas…' : 'Sin preferencia (el primero disponible)'}</option>
                     {specialists.map(doctor => <option key={doctor} value={doctor}>{doctor}</option>)}
                   </select>
-                  {!specialistsLoading && specialists.length === 0 && <span style={{ display:'block', marginTop:6, color:'#b91c1c', fontSize:12 }}>La clínica todavía no tiene especialistas activos configurados.</span>}
+                  {noSpecialists && <span style={{ display:'block', marginTop:6, color:'#b91c1c', fontSize:12 }}>La clínica todavía no tiene especialistas activos configurados.</span>}
                 </FormField>
-                <label style={{ display:'flex', alignItems:'flex-start', gap:10, fontSize:12, lineHeight:1.55, color:'#52675b' }}>
-                  <input type="checkbox" checked={privacyAccepted} onChange={e => setPrivacyAccepted(e.target.checked)} required style={{ marginTop:3 }} />
-                  <span>Autorizo a FootFisio a utilizar mis datos de contacto exclusivamente para gestionar esta solicitud de cita y comunicarse conmigo sobre ella. No es una confirmación automática de la cita.</span>
-                </label>
-                {error && <p role="alert" style={{color:'#b91c1c',background:'#fee2e2',padding:12,borderRadius:8,margin:0,fontSize:13}}>{error}</p>}
-                <button type="submit" disabled={submitting || specialistsLoading || specialists.length === 0} className="btn-primary" style={{ padding:'13px', fontSize:15, display:'flex', alignItems:'center', justifyContent:'center', gap:8, opacity:submitting?0.65:1 }}>
+                <FormField label="Fecha preferida" htmlFor="bk-date" error={show('date')} errorId="bk-date-err">
+                  <input id="bk-date" type="date" min={today} value={form.date} onChange={e => { set('date', e.target.value); touch('date') }} aria-invalid={!!show('date')} style={invalid('date')} />
+                </FormField>
+                <div>
+                  <span id="bk-time-label" style={{ display:'block', fontSize:13, fontWeight:600, color:'#2d3748', marginBottom:6 }}>Hora preferida</span>
+                  <div id="bk-time" tabIndex={-1} role="radiogroup" aria-labelledby="bk-time-label" aria-busy={slotsLoading} style={{ display:'grid', gridTemplateColumns:'repeat(3, 1fr)', gap:8 }}>
+                    {(slots.length ? slots : []).map(slot => {
+                      const selected = form.time === slot.time
+                      return <button key={slot.time} type="button" role="radio" aria-checked={selected} disabled={!slot.available || slotsLoading}
+                        onClick={() => { set('time', slot.time); touch('time') }}
+                        title={slot.available ? undefined : 'Horario no disponible'}
+                        style={{ padding:'11px 0', borderRadius:10, fontSize:14, fontWeight:600, cursor:slot.available ? 'pointer' : 'not-allowed', fontFamily:'Inter',
+                          border:`1.5px solid ${selected ? '#2d6a4f' : '#d5e3da'}`, background:selected ? '#2d6a4f' : slot.available ? 'white' : '#f1f5f2',
+                          color:selected ? 'white' : slot.available ? '#162d20' : '#8a9d92', textDecoration:slot.available ? 'none' : 'line-through', opacity:slotsLoading ? 0.6 : 1 }}>{slot.time}</button>
+                    })}
+                  </div>
+                  <p aria-live="polite" style={{ margin:'8px 0 0', fontSize:12, color: slotsError ? '#b91c1c' : '#4f6b5b' }}>
+                    {slotsLoading ? 'Consultando horas disponibles…'
+                      : slotsError ? slotsError
+                      : !form.date || form.date < today || isSunday(form.date) ? 'Elige un día válido para ver las horas disponibles.'
+                      : slots.length > 0 && !slots.some(slot => slot.available) ? 'No quedan horas libres ese día. Prueba con otra fecha u otro especialista.'
+                      : 'Las horas tachadas ya están ocupadas.'}
+                  </p>
+                  {show('time') && !slotsLoading && <span role="alert" style={{ display:'block', marginTop:4, color:'#b91c1c', fontSize:12 }}>{errors.time}</span>}
+                </div>
+                <div>
+                  <label style={{ display:'flex', alignItems:'flex-start', gap:10, fontSize:12, lineHeight:1.55, color:'#3f564a' }}>
+                    <input id="bk-privacy" type="checkbox" checked={privacyAccepted} onChange={e => { setPrivacyAccepted(e.target.checked); touch('privacy') }} aria-invalid={!!show('privacy')} style={{ marginTop:3 }} />
+                    <span>Autorizo a FootFisio a utilizar mis datos de contacto exclusivamente para gestionar esta solicitud de cita y comunicarse conmigo sobre ella. No es una confirmación automática de la cita.</span>
+                  </label>
+                  {show('privacy') && <span role="alert" style={{ display:'block', marginTop:6, color:'#b91c1c', fontSize:12 }}>{errors.privacy}</span>}
+                </div>
+                {error && (
+                  <div role="alert" style={{ color:'#b91c1c', background:'#fee2e2', padding:12, borderRadius:8, fontSize:13, lineHeight:1.5 }}>
+                    <p style={{ margin:0 }}>{error}</p>
+                    <p style={{ margin:'6px 0 0', color:'#7f1d1d' }}>¿Prefieres que te atendamos ahora? Llama al <a href={CLINIC_TEL} style={{ color:'inherit', fontWeight:700 }}>{CLINIC_PHONE}</a> o escribe por <a href={CLINIC_WHATSAPP} target="_blank" rel="noreferrer" style={{ color:'inherit', fontWeight:700 }}>WhatsApp</a>.</p>
+                  </div>
+                )}
+                <button type="submit" disabled={submitting || specialistsLoading || noSpecialists} className="btn-primary" style={{ padding:'13px', fontSize:15, display:'flex', alignItems:'center', justifyContent:'center', gap:8, opacity:submitting?0.65:1 }}>
                   {submitting ? 'Enviando solicitud…' : <>Solicitar cita <Ic.Arrow /></>}
                 </button>
-                <p style={{ color:'#6b8c78', fontSize:12, lineHeight:1.6, margin:0, textAlign:'center' }}>La solicitud quedará pendiente hasta que recepción confirme la disponibilidad.</p>
+                <p style={{ color:'#4f6b5b', fontSize:12, lineHeight:1.6, margin:0, textAlign:'center' }}>La solicitud quedará pendiente hasta que recepción la confirme.</p>
               </form>
             </>
           ) : (
-            <div style={{ background:'white', border:'1px solid #e2ebe5', borderRadius:18, padding:40, textAlign:'center', boxShadow:'0 18px 50px rgba(22,45,32,0.08)' }}>
+            <div role="status" style={{ background:'white', border:'1px solid #e2ebe5', borderRadius:18, padding:'36px 32px', textAlign:'center', boxShadow:'0 18px 50px rgba(22,45,32,0.08)' }}>
               <div style={{ width:64, height:64, borderRadius:'50%', background:'#d1fae5', color:'#047857', display:'flex', alignItems:'center', justifyContent:'center', margin:'0 auto 20px' }}><Ic.Check /></div>
-              <h2 style={{ fontSize:26, color:'#162d20', margin:'0 0 10px' }}>Solicitud enviada</h2>
-              <p style={{ color:'#6b8c78', lineHeight:1.7, margin:'0 0 24px' }}>Gracias, {form.patient}. Hemos reservado provisionalmente el {new Date(`${form.date}T12:00:00`).toLocaleDateString('es-PE')} a las {form.time}. Te contactaremos para confirmarla.{emailSent && form.email ? ` Te enviamos un correo a ${form.email} con los datos de tu solicitud.` : ''}</p>
-              <button className="btn-primary" onClick={onBack}>Volver al inicio</button>
+              <h2 style={{ fontSize:26, color:'#162d20', margin:'0 0 10px' }}>Solicitud recibida</h2>
+              <p style={{ color:'#4f6b5b', lineHeight:1.7, margin:'0 0 20px' }}>Gracias, {form.patient.trim().split(/\s+/)[0]}. Tu cita aún <strong>no está confirmada</strong>: recepción te llamará al {formatoCelular(form.phone)} para confirmarla.{result?.emailSent && form.email ? ` También te enviamos un correo a ${form.email.trim()}.` : ''}</p>
+              <dl style={{ textAlign:'left', background:'#f0f7f2', borderRadius:12, padding:'16px 20px', margin:'0 0 22px', display:'grid', gridTemplateColumns:'auto 1fr', gap:'8px 18px', fontSize:14, color:'#162d20' }}>
+                <dt style={{ color:'#4f6b5b' }}>Fecha</dt><dd style={{ margin:0, fontWeight:600 }}>{(text => text.charAt(0).toUpperCase() + text.slice(1))(new Date(`${form.date}T12:00:00-05:00`).toLocaleDateString('es-PE', { weekday:'long', day:'numeric', month:'long', year:'numeric', timeZone:'America/Lima' }))}</dd>
+                <dt style={{ color:'#4f6b5b' }}>Hora</dt><dd style={{ margin:0, fontWeight:600 }}>{form.time} (50 min)</dd>
+                <dt style={{ color:'#4f6b5b' }}>Motivo</dt><dd style={{ margin:0, fontWeight:600 }}>{form.treatment}</dd>
+                <dt style={{ color:'#4f6b5b' }}>Especialista</dt><dd style={{ margin:0, fontWeight:600 }}>{assigned || 'Se asignará al confirmar'}</dd>
+                {result?.appointmentId !== undefined && <><dt style={{ color:'#4f6b5b' }}>N.º de solicitud</dt><dd style={{ margin:0, fontWeight:600 }}>#{result.appointmentId}</dd></>}
+              </dl>
+              <div style={{ display:'flex', gap:10, justifyContent:'center', flexWrap:'wrap' }}>
+                <button className="btn-secondary" onClick={() => downloadCalendar(form.date, form.time, assigned, form.treatment)}>Añadir al calendario</button>
+                <button className="btn-primary" onClick={onBack}>Volver al inicio</button>
+              </div>
+              <p style={{ color:'#4f6b5b', fontSize:12, margin:'18px 0 0' }}>¿Necesitas cambiar algo? Llámanos al <a href={CLINIC_TEL} style={{ color:'#2d6a4f', fontWeight:600 }}>{CLINIC_PHONE}</a>.</p>
             </div>
           )}
         </div>
@@ -1800,17 +1925,17 @@ export default function App() {
     return <AccessChoice onSelect={setEntryRole} onBack={() => setShowAccessChoice(false)} />
   }
   if (!isLoggedIn && !entryRole) {
-    return <LandingPage onBook={() => setEntryRole('patient')} onStaff={() => setShowAccessChoice(true)} />
+    return <LandingPage onBook={() => setEntryRole('patient')} onStaff={() => setShowAccessChoice(true)} onRole={setEntryRole} />
   }
   if (!isLoggedIn && entryRole === 'patient') {
     return <PublicBooking onBack={() => setEntryRole(null)} onBook={async appointment => {
       const response = await fetch('/api/public/appointments', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ name: appointment.patient, email: appointment.email, phone: appointment.phone, date: appointment.date, time: appointment.time, treatment: appointment.treatment, specialist: appointment.doctor, privacyAccepted: appointment.privacyAccepted, website: appointment.website }),
+        body: JSON.stringify({ name: appointment.patient, email: appointment.email, phone: appointment.phone, dni: appointment.dni, date: appointment.date, time: appointment.time, treatment: appointment.treatment, specialist: appointment.doctor, privacyAccepted: appointment.privacyAccepted, website: appointment.website }),
       })
       const body = await response.json().catch(() => ({}))
       if (!response.ok) throw new Error(body.error || 'No se pudo registrar la solicitud.')
-      return body.emailSent === true
+      return { emailSent: body.emailSent === true, appointmentId: body.appointmentId, specialist: body.specialist }
     }} />
   }
   if (!isLoggedIn) return <LoginPage role={entryRole as Role} onLogin={handleLogin} onBack={() => setEntryRole(null)} />

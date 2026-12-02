@@ -36,3 +36,9 @@
   to = "/.netlify/functions/public-specialists"
   status = 200
   force = true
+
+[[redirects]]
+  from = "/api/public/availability"
+  to = "/.netlify/functions/public-availability"
+  status = 200
+  force = true

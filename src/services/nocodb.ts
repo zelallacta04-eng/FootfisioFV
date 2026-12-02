@@ -296,6 +296,7 @@ const aFila: Record<Modulo, (i: Item, previo?: Fields) => Fields> = {
       Correo: vacioANull(p.email),
       'Fecha de nacimiento': dob,
       'Condición': vacioANull(p.condition),
+      ...(import.meta.env.VITE_PACIENTES_COLUMNA_DNI === 'true' ? { DNI: vacioANull(p.dni) } : {}),
       Estado: p.status,
     }
   },
@@ -365,6 +366,7 @@ const deFila: Record<Modulo, (id: number, f: Fields) => Item> = {
       phone: f['Teléfono'] ?? '',
       email: f.Correo ?? '',
       condition: f['Condición'] ?? '',
+      dni: f.DNI ?? '',
       doctor: '',
       status: f.Estado ?? 'Activo',
       lastVisit: '—',

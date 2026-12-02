@@ -14,7 +14,7 @@ export default async (request: Request) => {
       && ['Activo', 'active', true, 1].includes(row.fields.Estado as any))
       .map(row => ({ name: String(row.fields.Nombre || '').trim(), specialty: String(row.fields.Especialidad || '').trim() }))
       .filter(row => row.name)
-    return json(200, { data })
+    return json(200, { data, askDni: Netlify.env.get('VITE_PACIENTES_COLUMNA_DNI') === 'true' })
   } catch {
     return json(503, { error: 'No se pudo cargar el equipo profesional.' })
   }

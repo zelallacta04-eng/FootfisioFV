@@ -24,7 +24,7 @@ globalThis.fetch = async (url, init = {}) => {
 }
 
 let ip = 0
-const future = () => { const d = new Date(Date.now() + 3 * 86400000); return d.toISOString().slice(0, 10) }
+const future = () => { let d = new Date(Date.now() + 3 * 86400000); while (new Date(`${d.toISOString().slice(0, 10)}T12:00:00-05:00`).getUTCDay() === 0) d = new Date(d.getTime() + 86400000); return d.toISOString().slice(0, 10) }
 const send = (extra = {}) => handler(new Request('https://footfisio.test/api/public/appointments', {
   method: 'POST', headers: { 'content-type': 'application/json', 'x-forwarded-for': `10.0.0.${++ip}` },
   body: JSON.stringify({ name: 'Laura Sánchez', phone: '999111222', date: future(), time: '09:00', treatment: 'Valoración inicial', specialist: 'Dra. Elena Ruiz', privacyAccepted: true, ...extra }),
