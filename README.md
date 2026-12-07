@@ -105,3 +105,7 @@ Consulta `CONFIGURACION_MODULO_CLINICO.md` para crear las tablas HistoriasClinic
 ## Gestión de cuentas de acceso
 
 La administración puede crear cuentas desde **Usuarios → Añadir usuario**. Al crear un integrante, el sistema guarda sus datos de personal en `Usuarios` y crea sus credenciales protegidas en `UsuariosAuth`. Consulta `CONFIGURACION_USUARIOS_AUTH.md` para crear la tabla privada en NocoDB, configurar las variables de Netlify y registrar la primera cuenta administradora.
+
+### Recuperación de contraseña
+
+Para habilitar **¿Olvidaste tu contraseña?** en los accesos de terapeuta, recepcionista y administrador, crea la tabla `AuthPasswordResets` siguiendo `CONFIGURACION_USUARIOS_AUTH.md` y configura `AUTH_RESET_TABLE_ID`, `BREVO_API_KEY`, `MAIL_FROM_EMAIL` y `SITE_URL` como variables privadas del servidor. La función usa Brevo y NocoDB; no expongas sus claves en variables `VITE_`.

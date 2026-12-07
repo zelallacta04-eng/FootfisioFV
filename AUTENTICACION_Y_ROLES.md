@@ -42,6 +42,9 @@ Configura como variables privadas del sitio (no como variables públicas del fro
 - `NOCODB_BASE_ID`: ID de la base.
 - `NOCODB_UPSTREAM_URL`: `https://app.nocodb.com` (si corresponde a tu instancia).
 - `AUTH_USERS_TABLE_ID`: ID de la tabla privada `UsuariosAuth`.
+- `AUTH_RESET_TABLE_ID`: ID de la tabla privada `AuthPasswordResets` (necesaria para recuperar contraseñas).
+- `BREVO_API_KEY` y `MAIL_FROM_EMAIL`: credenciales del remitente verificado para enviar enlaces de recuperación.
+- `SITE_URL`: URL pública de FootFisio para construir el enlace del correo.
 - `AUTH_SESSION_SECRET`: secreto aleatorio de al menos 32 caracteres; recomendado 64 bytes aleatorios en hexadecimal. Puedes generarlo con `node -e "console.log(require('node:crypto').randomBytes(64).toString('hex'))"`.
 - `VITE_TABLA_USUARIOS`, `VITE_TABLA_PACIENTES`, `VITE_TABLA_CITAS`, `VITE_TABLA_PAGOS`, `VITE_TABLA_HISTORIAL`, `VITE_TABLA_SECUENCIAS`: IDs reales de las seis tablas de trabajo. Estas variables también se consultan en el servidor para aplicar permisos.
 - `VITE_NOCODB_BASE_ID`: ID de la base usada por el frontend.

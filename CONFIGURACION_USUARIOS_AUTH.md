@@ -51,3 +51,43 @@ No introduzcas la contraseña original en NocoDB.
 Una vez dentro como administrador, abre Usuarios → Añadir usuario. Completa nombre, correo, rol Recepcionista, contraseña inicial (mínimo 12 caracteres) y estado. La aplicación crea el registro de personal en `Usuarios` y la credencial protegida en `UsuariosAuth`. La recepcionista podrá entrar eligiendo “Soy recepcionista” e introduciendo ese correo y contraseña.
 
 La API rechaza la creación si no hay una sesión válida de administrador, si el correo ya existe o si los datos no cumplen las validaciones.
+
+## Recuperar contraseña (terapeuta, recepcionista y administrador)
+
+La opción **¿Olvidaste tu contraseña?** aparece en el acceso de los tres roles. Todos utilizan el correo registrado en `UsuariosAuth`; el rol no cambia durante la recuperación.
+
+### Crear la tabla privada `AuthPasswordResets` en NocoDB
+
+Crea una segunda tabla dentro de la misma base. Añade estas columnas, respetando exactamente los nombres:
+
+| Columna | Tipo | Uso |
+|---|---|---|
+| `Correo` | Email o texto | Correo de la cuenta que solicita el cambio |
+| `TokenHash` | Texto | Hash SHA-256 del token; nunca almacena el token original |
+| `Expira` | Fecha y hora o texto | Fecha de vencimiento (15 minutos) |
+| `Usado` | Casilla / booleano | Indica si el enlace ya se utilizó; valor inicial `false` |
+
+Mantén esta tabla privada. No la conectes directamente desde el navegador. La función de autenticación accede mediante el token privado de NocoDB.
+
+### Variables privadas del servidor
+
+Además de las variables de autenticación que ya configuraste, agrega:
+
+- `AUTH_RESET_TABLE_ID`: ID de la tabla `AuthPasswordResets`.
+- `BREVO_API_KEY`: clave API de Brevo.
+- `MAIL_FROM_EMAIL`: correo remitente verificado en Brevo.
+- `MAIL_FROM_NAME`: `FootFisio` (opcional).
+- `SITE_URL`: URL pública de FootFisio, por ejemplo `https://tu-sitio.netlify.app` (recomendado para que el enlace del correo apunte al sitio publicado).
+
+No uses prefijo `VITE_` para estas variables. Después de guardarlas, vuelve a desplegar el sitio.
+
+### Prueba
+
+1. Abre el acceso de terapeuta, recepcionista o administrador.
+2. Pulsa **¿Olvidaste tu contraseña?** y escribe el correo de esa cuenta.
+3. Revisa la bandeja de entrada y spam.
+4. Abre el enlace dentro de los 15 minutos.
+5. Escribe y confirma una contraseña de al menos 12 caracteres.
+6. Regresa al acceso y entra con la nueva contraseña.
+
+La pantalla responde con un mensaje genérico tanto si el correo existe como si no, para no revelar qué cuentas están registradas. Los enlaces vencen a los 15 minutos y se marcan como usados después del cambio.

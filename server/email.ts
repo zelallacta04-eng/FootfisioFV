@@ -114,5 +114,15 @@ async function sendViaBrevo(to: string, toName: string, { subject, text, html }:
   }
 }
 
+
+// Correo de recuperación de contraseña. El enlace contiene un token aleatorio de un solo uso.
+export async function sendPasswordResetEmail(to: string, name: string, resetUrl: string): Promise<boolean> {
+  const clinic = Netlify.env.get('MAIL_FROM_NAME') || 'FootFisio'
+  const subject = `${clinic}: recupera tu contraseña`
+  const text = [`Hola ${name || 'usuario'},`, '', 'Recibimos una solicitud para cambiar la contraseña de tu cuenta de FootFisio.', '', `Abre este enlace para crear una contraseña nueva: ${resetUrl}`, '', 'El enlace vence en 15 minutos y solo puede utilizarse una vez.', 'Si no solicitaste este cambio, ignora este mensaje. Tu contraseña actual seguirá siendo válida.', '', clinic].join('\n')
+  const html = `<div style="font-family:Arial,sans-serif;max-width:520px;margin:auto;color:#162d20;line-height:1.6"><h2 style="color:#2d6a4f">Recupera tu contraseña</h2><p>Hola <strong>${escapeHtml(name || 'usuario')}</strong>,</p><p>Recibimos una solicitud para cambiar la contraseña de tu cuenta de FootFisio.</p><p style="margin:24px 0"><a href="${escapeHtml(resetUrl)}" style="background:#2d6a4f;color:white;padding:12px 20px;border-radius:8px;text-decoration:none;font-weight:bold">Crear nueva contraseña</a></p><p>El enlace vence en <strong>15 minutos</strong> y solo puede utilizarse una vez.</p><p style="font-size:12px;color:#6b8c78">Si no solicitaste este cambio, ignora este mensaje. Tu contraseña actual seguirá siendo válida.</p></div>`
+  return sendViaBrevo(to, name, { subject, text, html })
+}
+
 export const sendAppointmentEmail = (input: AppointmentEmail) => sendViaBrevo(input.to, input.patientName, buildAppointmentEmail(input))
 export const sendAppointmentStatusEmail = (input: AppointmentStatusEmail) => sendViaBrevo(input.to, input.patientName, buildAppointmentStatusEmail(input))

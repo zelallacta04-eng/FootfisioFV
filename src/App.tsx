@@ -711,6 +711,71 @@ function AccessChoice({ onSelect, onBack }: { onSelect: (role: EntryRole) => voi
   )
 }
 
+function ForgotPasswordPage({ onBack }: { onBack: () => void }) {
+  const [email, setEmail] = useState('')
+  const [loading, setLoading] = useState(false)
+  const [message, setMessage] = useState('')
+  const [error, setError] = useState('')
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault(); setLoading(true); setMessage(''); setError('')
+    try {
+      const response = await fetch('/api/auth/forgot-password', { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({ email }) })
+      const body = await response.json().catch(() => ({}))
+      if (!response.ok) throw new Error(body.error || 'No se pudo enviar la solicitud.')
+      setMessage('Si el correo pertenece a una cuenta activa, recibirás un enlace para recuperar tu contraseña. Revisa también la carpeta de spam.')
+    } catch (err) { setError(err instanceof Error ? err.message : 'No se pudo procesar la solicitud.') }
+    finally { setLoading(false) }
+  }
+  return <div style={{ width:'100%', maxWidth:400 }}>
+    <button onClick={onBack} style={{ background:'none', border:0, padding:0, marginBottom:26, color:'#2d6a4f', cursor:'pointer', fontWeight:600 }}>← Volver al inicio de sesión</button>
+    <h2 style={{ fontFamily:'Instrument Sans', fontSize:26, color:'#162d20', margin:'0 0 8px' }}>Recuperar contraseña</h2>
+    <p style={{ color:'#6b8c78', fontSize:14, lineHeight:1.6, margin:'0 0 24px' }}>Escribe el correo asociado a tu cuenta de FootFisio. Te enviaremos un enlace para crear una contraseña nueva.</p>
+    {message && <p role="status" style={{ background:'#d1fae5', color:'#065f46', padding:12, borderRadius:8, fontSize:13, lineHeight:1.5 }}>{message}</p>}
+    {error && <p role="alert" style={{ background:'#fee2e2', color:'#991b1b', padding:12, borderRadius:8, fontSize:13 }}>{error}</p>}
+    <form onSubmit={submit} style={{ display:'flex', flexDirection:'column', gap:16 }}>
+      <div><label style={{ display:'block', fontSize:13, fontWeight:600, color:'#2d3748', marginBottom:6 }}>Correo electrónico</label><input type="email" value={email} onChange={e=>setEmail(e.target.value)} placeholder="correo@footfisio.com" autoComplete="email" required /></div>
+      <button className="btn-primary" type="submit" disabled={loading} style={{ padding:13 }}>{loading ? 'Enviando…' : 'Enviar enlace de recuperación'}</button>
+    </form>
+  </div>
+}
+
+function ResetPasswordPage({ token }: { token: string }) {
+  const [password, setPassword] = useState('')
+  const [confirm, setConfirm] = useState('')
+  const [loading, setLoading] = useState(false)
+  const [message, setMessage] = useState('')
+  const [error, setError] = useState('')
+  const [done, setDone] = useState(false)
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault(); setError(''); setMessage('')
+    if (password !== confirm) { setError('Las contraseñas no coinciden.'); return }
+    if (password.length < 12) { setError('La contraseña debe tener al menos 12 caracteres.'); return }
+    setLoading(true)
+    try {
+      const response = await fetch('/api/auth/reset-password', { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({ token, password }) })
+      const body = await response.json().catch(() => ({}))
+      if (!response.ok) throw new Error(body.error || 'No se pudo cambiar la contraseña.')
+      setMessage(body.message || 'Contraseña actualizada.'); setDone(true)
+      window.history.replaceState({}, '', window.location.pathname)
+    } catch (err) { setError(err instanceof Error ? err.message : 'No se pudo cambiar la contraseña.') }
+    finally { setLoading(false) }
+  }
+  return <div style={{ minHeight:'100vh', display:'grid', placeItems:'center', padding:24, background:'#f0f4f1' }}>
+    <div style={{ width:'100%', maxWidth:440, background:'#fff', borderRadius:18, padding:32, boxShadow:'0 12px 40px #162d2018' }}>
+      <div style={{ fontFamily:'Instrument Sans', fontSize:26, fontWeight:700, color:'#162d20', marginBottom:20 }}>foot<span style={{color:'#2d6a4f'}}>fisio</span></div>
+      <h2 style={{ color:'#162d20', margin:'0 0 8px', fontSize:24 }}>Crear nueva contraseña</h2>
+      <p style={{ color:'#6b8c78', fontSize:14, lineHeight:1.6, margin:'0 0 22px' }}>La nueva contraseña debe tener al menos 12 caracteres.</p>
+      {message && <p role="status" style={{ background:'#d1fae5', color:'#065f46', padding:12, borderRadius:8, fontSize:13 }}>{message}</p>}
+      {error && <p role="alert" style={{ background:'#fee2e2', color:'#991b1b', padding:12, borderRadius:8, fontSize:13 }}>{error}</p>}
+      {!done ? <form onSubmit={submit} style={{ display:'grid', gap:14 }}>
+        <div><label style={{display:'block',fontSize:13,fontWeight:600,marginBottom:6}}>Nueva contraseña</label><input type="password" value={password} onChange={e=>setPassword(e.target.value)} minLength={12} maxLength={200} autoComplete="new-password" required /></div>
+        <div><label style={{display:'block',fontSize:13,fontWeight:600,marginBottom:6}}>Confirmar contraseña</label><input type="password" value={confirm} onChange={e=>setConfirm(e.target.value)} minLength={12} maxLength={200} autoComplete="new-password" required /></div>
+        <button className="btn-primary" type="submit" disabled={loading} style={{padding:13}}>{loading ? 'Guardando…' : 'Guardar nueva contraseña'}</button>
+      </form> : <a href="/" className="btn-primary" style={{display:'block',textAlign:'center',padding:13,textDecoration:'none'}}>Volver al inicio de sesión</a>}
+    </div>
+  </div>
+}
+
 function LoginPage({ role, onLogin, onBack }: { role: Role; onLogin: (name: string, role: Role, email: string) => void; onBack: () => void }) {
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
@@ -719,6 +784,7 @@ function LoginPage({ role, onLogin, onBack }: { role: Role; onLogin: (name: stri
   const [attempts, setAttempts] = useState(0)
   const [loading, setLoading] = useState(false)
   const [contactOpen, setContactOpen] = useState(false)
+  const [forgotOpen, setForgotOpen] = useState(false)
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -788,6 +854,7 @@ function LoginPage({ role, onLogin, onBack }: { role: Role; onLogin: (name: stri
       </div>
       <div className="login-form-side" style={{ width:'min(460px,100%)', display:'flex', alignItems:'center', justifyContent:'center', padding:'40px 32px', background:'#f0f4f1' }}>
         <div style={{ width:'100%', maxWidth:400 }}>
+          {forgotOpen ? <ForgotPasswordPage onBack={() => setForgotOpen(false)} /> : <>
           <button onClick={onBack} style={{ display:'flex', alignItems:'center', gap:7, background:'none', border:'none', padding:0, marginBottom:26, color:'#6b8c78', cursor:'pointer', fontFamily:'Inter', fontSize:13, fontWeight:600 }}>
             <span style={{ display:'flex', transform:'rotate(180deg)' }}><Ic.Arrow /></span> Cambiar tipo de acceso
           </button>
@@ -822,6 +889,9 @@ function LoginPage({ role, onLogin, onBack }: { role: Role; onLogin: (name: stri
                   {showPw ? <Ic.EyeOff /> : <Ic.Eye />}
                 </button>
               </div>
+            </div>
+            <div style={{ display:'flex', justifyContent:'flex-end', marginTop:-8 }}>
+              <button type="button" onClick={() => setForgotOpen(true)} style={{ background:'none', border:0, padding:0, color:'#2d6a4f', cursor:'pointer', fontSize:13, fontWeight:600 }}>¿Olvidaste tu contraseña?</button>
             </div>
               <button type="submit" className="btn-primary" disabled={loading||state==='locked'||state==='success'} style={{ padding:'13px', fontSize:15, fontWeight:600, opacity:loading?0.7:1 }}>
               {loading ? 'Verificando...' : state==='success' ? '¡Acceso concedido!' : 'Entrar'}
@@ -865,6 +935,7 @@ function LoginPage({ role, onLogin, onBack }: { role: Role; onLogin: (name: stri
               </div>
             </Modal>
           )}
+          </>}
         </div>
       </div>
     </div>
@@ -1992,6 +2063,7 @@ export default function App() {
   const [page, setPage] = useState<Page>('inicio')
   const [historialFoco, setHistorialFoco] = useState('')
   const [menuOpen, setMenuOpen] = useState(false)
+  const [resetToken] = useState(() => new URLSearchParams(window.location.search).get('reset') || '')
 
   const [appointments, setAppointments] = useState<Appointment[]>(INIT_APPOINTMENTS)
   const [patients, setPatients] = useState<Patient[]>(INIT_PATIENTS)
@@ -2079,6 +2151,7 @@ export default function App() {
     }
   }, [isLoggedIn, isLocked])
 
+  if (resetToken) return <ResetPasswordPage token={resetToken} />
   if (authChecking) return <div style={{ minHeight:'100vh', display:'grid', placeItems:'center', color:'#2d6a4f', fontFamily:'Inter' }}>Verificando sesión segura…</div>
   if (isLoggedIn && !datosCargados) return <div style={{ minHeight:'100vh', display:'grid', placeItems:'center', color:'#2d6a4f', fontFamily:'Inter' }}>Cargando datos autorizados…</div>
   if (isLoggedIn && datosCargaError) return <div style={{ minHeight:'100vh', display:'grid', placeItems:'center', color:'#9b1c1c', fontFamily:'Inter', padding:24, textAlign:'center' }}><div><p>No se pudieron cargar los datos autorizados. No se guardó ningún cambio.</p><button className="btn-primary" onClick={handleLogout}>Cerrar sesión</button></div></div>
