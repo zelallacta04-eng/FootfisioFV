@@ -56,5 +56,7 @@ export class NocoDbDao {
     return record
   }
   async update(id: number, fields: Fields): Promise<void> { await this.request('', { method: 'PATCH', body: JSON.stringify({ id, fields }) }) }
-  async delete(id: number): Promise<void> { await this.request(`?records=${id}`, { method: 'DELETE' }) }
+  // La API de datos v3 elimina un registro usando su ID en la ruta.
+  // El parámetro ?records=... pertenece a otros endpoints/versiones y puede dejar la cita intacta.
+  async delete(id: number): Promise<void> { await this.request(`/${encodeURIComponent(String(id))}`, { method: 'DELETE' }) }
 }
