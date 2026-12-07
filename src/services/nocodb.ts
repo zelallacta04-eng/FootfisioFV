@@ -357,6 +357,28 @@ const aFila: Record<Modulo, (i: Item, previo?: Fields) => Fields> = {
   }),
 }
 
+// Operaciones explícitas para cancelación/eliminación de citas. Se escriben
+// primero en la API protegida y se actualiza la caché para evitar que la
+// sincronización general vuelva a enviar el estado anterior o repita el DELETE.
+export async function actualizarEstadoCitaPersistido(cita: Item, estado: string): Promise<void> {
+  await clinicaRequest(`appointments/${cita.id}`, {
+    method: 'PATCH',
+    body: JSON.stringify({ estado }),
+  })
+  const fields = aFila.appointments({ ...cita, status: estado })
+  const known = remoto.appointments.get(cita.id)
+  remoto.appointments.set(cita.id, {
+    hash: JSON.stringify(fields),
+    fields: { ...(known?.fields || {}), Estado: estado, ...fields },
+  })
+}
+
+export async function eliminarCitaPersistida(id: number): Promise<void> {
+  await clinicaRequest(`appointments/${id}`, { method: 'DELETE' })
+  remoto.appointments.delete(id)
+  alias.appointments.delete(id)
+}
+
 // ─── MAPAS: columnas NocoDB -> aplicación ───────────────────────────────────
 
 const deFila: Record<Modulo, (id: number, f: Fields) => Item> = {

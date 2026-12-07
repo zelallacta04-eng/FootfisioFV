@@ -1,6 +1,6 @@
 import ClinicalRecordsPage from './ClinicalRecordsPage'
 import { useState, useEffect } from 'react'
-import { cargarTodo, sincronizar, NOCODB_CONFIGURADO, type Modulo } from './services/nocodb'
+import { cargarTodo, sincronizar, NOCODB_CONFIGURADO, type Modulo, actualizarEstadoCitaPersistido, eliminarCitaPersistida } from './services/nocodb'
 
 // ─── Types ─────────────────────────────────────────────────────────────────
 
@@ -1467,9 +1467,14 @@ function AgendaPag({ data, setData, patients, doctorNames = [], readOnly = false
   ])
   const save = (a: Appointment) => setData(d => a.id && d.find(x => x.id===a.id) ? d.map(x => x.id===a.id ? a : x) : [...d, a])
   const pendientes = readOnly ? [] : data.filter(a => a.status === 'En espera').sort((a, b) => `${a.date ?? ''}${a.time}`.localeCompare(`${b.date ?? ''}${b.time}`))
-  const decidir = (a: Appointment, status: 'Confirmada' | 'Cancelada') => {
+  const decidir = async (a: Appointment, status: 'Confirmada' | 'Cancelada') => {
     if (status === 'Cancelada' && !window.confirm(`¿Cancelar la solicitud de ${a.patient}?${patientOf(a)?.email ? ' Se le avisará por correo.' : ''}`)) return
-    setData(d => d.map(x => x.id === a.id ? { ...x, status } : x))
+    try {
+      await actualizarEstadoCitaPersistido(a, status)
+      setData(d => d.map(x => x.id === a.id ? { ...x, status } : x))
+    } catch (error) {
+      window.alert(`No se pudo actualizar la cita: ${error instanceof Error ? error.message : 'Error de conexión'}`)
+    }
   }
   const patientOf = (a: Appointment) => patients.find(p => p.name === a.patient)
   return (
@@ -1562,7 +1567,14 @@ function AgendaPag({ data, setData, patients, doctorNames = [], readOnly = false
           <AppointmentForm initial={modal==='add' ? undefined : modal} patientNames={patientNames} doctorNames={doctorNames} onSave={save} onClose={() => setModal(null)} lockPeople={readOnly} />
         </Modal>
       )}
-      {deleting && <ConfirmDelete label={`cita de ${deleting.patient} a las ${deleting.time}`} onConfirm={() => setData(d => d.filter(x => x.id!==deleting!.id))} onClose={() => setDeleting(null)} />}
+      {deleting && <ConfirmDelete label={`cita de ${deleting.patient} a las ${deleting.time}`} onConfirm={() => {
+        const cita = deleting
+        void eliminarCitaPersistida(cita.id).then(() => {
+          setData(d => d.filter(x => x.id !== cita.id))
+        }).catch(error => {
+          window.alert(`No se pudo eliminar la cita: ${error instanceof Error ? error.message : 'Error de conexión'}`)
+        })
+      }} onClose={() => setDeleting(null)} />}
     </div>
   )
 }
