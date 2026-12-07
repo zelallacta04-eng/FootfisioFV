@@ -68,20 +68,23 @@ export function buildAppointmentEmail({ patientName, start, specialist }: Omit<A
 }
 
 // Correo que envía recepción al confirmar o cancelar una cita. Tampoco incluye el motivo clínico.
-export type AppointmentStatusEmail = AppointmentEmail & { status: 'Confirmada' | 'Cancelada' }
+export type AppointmentStatusEmail = AppointmentEmail & { status: 'Confirmada' | 'Cancelada' | 'Reprogramada' }
 
 export function buildAppointmentStatusEmail({ patientName, start, specialist, status }: Omit<AppointmentStatusEmail, 'to'>) {
   const { date, time } = formatWhen(start)
   const clinic = Netlify.env.get('MAIL_FROM_NAME') || 'FootFisio'
   const confirmed = status === 'Confirmada'
-  const subject = confirmed ? `${clinic}: tu cita está confirmada` : `${clinic}: tu cita fue cancelada`
-  const intro = confirmed ? `Tu cita en ${clinic} está confirmada.` : `Tu cita en ${clinic} fue cancelada.`
-  const outro = confirmed
+  const rescheduled = status === 'Reprogramada'
+  const subject = rescheduled ? `${clinic}: tu cita fue reprogramada` : confirmed ? `${clinic}: tu cita está confirmada` : `${clinic}: tu cita fue cancelada`
+  const intro = rescheduled ? `Tu cita en ${clinic} fue reprogramada. Estos son los datos del nuevo horario.` : confirmed ? `Tu cita en ${clinic} está confirmada.` : `Tu cita en ${clinic} fue cancelada.`
+  const outro = rescheduled
+    ? 'Si este horario no te sirve, comunícate con recepción para acordar otro.'
+    : confirmed
     ? 'Te esperamos. Si no puedes asistir, avísanos con anticipación para ofrecer ese horario a otra persona.'
     : 'Si quieres reprogramarla, solicita una nueva cita en nuestra página o comunícate con recepción.'
   const text = [`Hola ${patientName},`, '', intro, '', `Fecha: ${date}`, `Hora: ${time}`, `Especialista: ${specialist}`, '', outro, clinic].join('\n')
   const html = `<div style="font-family:Arial,sans-serif;max-width:520px;margin:auto;color:#162d20;line-height:1.6">
-<h2 style="color:${confirmed ? '#2d6a4f' : '#b91c1c'};margin:0 0 12px">${confirmed ? 'Tu cita está confirmada' : 'Tu cita fue cancelada'}</h2>
+<h2 style="color:${confirmed ? '#2d6a4f' : rescheduled ? '#92400e' : '#b91c1c'};margin:0 0 12px">${rescheduled ? 'Tu cita fue reprogramada' : confirmed ? 'Tu cita está confirmada' : 'Tu cita fue cancelada'}</h2>
 <p>Hola <strong>${escapeHtml(patientName)}</strong>,</p>
 <p>${escapeHtml(intro)}</p>
 <table style="border-collapse:collapse;background:#f0f4f1;border-radius:10px;width:100%">

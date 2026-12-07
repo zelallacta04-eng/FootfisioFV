@@ -8,7 +8,7 @@ type Page = 'login' | 'inicio' | 'agenda' | 'pacientes' | 'historial' | 'pagos' 
 type Role = 'admin' | 'therapist' | 'receptionist'
 type EntryRole = 'patient' | Role
 type LoginState = 'idle' | 'success' | 'wrong-password' | 'user-not-found' | 'locked' | 'unavailable'
-type AppointmentStatus = 'Atendida' | 'Confirmada' | 'En espera' | 'Cancelada' | 'No asistió'
+type AppointmentStatus = 'Atendida' | 'Confirmada' | 'En espera' | 'Cancelada' | 'No asistió' | 'Reprogramada'
 type PaymentStatus = 'Pagado' | 'Pendiente' | 'Vencido'
 type ActiveStatus = 'Activo' | 'Inactivo'
 
@@ -178,7 +178,7 @@ function StatCard({ icon, label, value, sub, iconBg }: { icon: React.ReactNode; 
 function StatusBadge({ status }: { status: string }) {
   const cls: Record<string, string> = {
     'Atendida':'badge-atendida','Confirmada':'badge-confirmada','En espera':'badge-espera',
-    'Cancelada':'badge-cancelada','No asistió':'badge-noasistio','Por cerrar':'badge-porcerrar','Pagado':'badge-pagado','Pendiente':'badge-pendiente',
+    'Cancelada':'badge-cancelada','Reprogramada':'badge-pendiente','No asistió':'badge-noasistio','Por cerrar':'badge-porcerrar','Pagado':'badge-pagado','Pendiente':'badge-pendiente',
     'Vencido':'badge-vencido','Activo':'badge-activo','Inactivo':'badge-inactivo'
   }
   return <span className={cls[status] || 'badge-confirmada'}>{status}</span>
@@ -262,6 +262,7 @@ function AppointmentForm({ initial, patientNames, doctorNames = [], onSave, onCl
   const set = (k: string, v: string) => setForm(f => ({ ...f, [k]: v }))
   const handleSave = () => {
     if (!form.patient || !form.treatment || !form.doctor) return
+    if (form.status === 'Reprogramada' && initial?.id && form.date === initial.date && form.time === initial.time) { window.alert('Para reprogramar, cambia la fecha o la hora de la cita.'); return }
     const name = form.patient
     onSave({ id: initial?.id ?? ++nextId, ...form, email:initial?.email, phone:initial?.phone, status: form.status as AppointmentStatus, initials: getInitials(name), color: initial?.color ?? AVATAR_COLORS[nextId % AVATAR_COLORS.length] })
     onClose()
@@ -281,8 +282,9 @@ function AppointmentForm({ initial, patientNames, doctorNames = [], onSave, onCl
           </FormField>
           <FormField label="Estado">
             <select value={form.status} onChange={e => set('status', e.target.value)}>
-              {(['Confirmada','En espera','Atendida','No asistió','Cancelada'] as AppointmentStatus[]).map(s => <option key={s}>{s}</option>)}
+              {(['Confirmada','En espera','Atendida','No asistió','Reprogramada', ...(initial?.status === 'Cancelada' ? ['Cancelada'] : [])] as AppointmentStatus[]).map(s => <option key={s}>{s}</option>)}
             </select>
+            {form.status === 'Reprogramada' && <span style={{ display:'block', marginTop:6, fontSize:12, color:'#92400e' }}>Cambia la fecha y la hora de arriba por las nuevas.</span>}
           </FormField>
         </FormRow>
         <FormField label="Paciente">
@@ -1534,7 +1536,7 @@ function AgendaPag({ data, setData, patients, doctorNames = [], readOnly = false
           {!readOnly && <button className="btn-secondary" style={{ marginLeft:'auto', padding:'7px 14px', fontSize:13 }} onClick={exportarAgenda} disabled={filtered.length === 0}>Exportar a Excel (CSV)</button>}
         </div>
         <div style={{ display:'flex', gap:8, marginBottom:20, flexWrap:'wrap' }}>
-          {['Todas','Por cerrar','Confirmada','En espera','Atendida','No asistió','Cancelada'].map(s => (
+          {['Todas','Por cerrar','Confirmada','En espera','Reprogramada','Atendida','No asistió','Cancelada'].map(s => (
             <button key={s} onClick={() => setFilter(s)} style={{ padding:'7px 16px', borderRadius:20, border:filter===s?'none':'1.5px solid #e2ebe5', background:filter===s?'#2d6a4f':'white', color:filter===s?'white':'#6b8c78', fontFamily:'Inter', fontSize:13, fontWeight:filter===s?600:400, cursor:'pointer', transition:'all 0.15s' }}>{s}</button>
           ))}
         </div>

@@ -1,6 +1,6 @@
 import { NocoDbDao } from '../dao/nocodb.dao.ts'
 import type { AppointmentInput, PatientInput, SpecialistInput } from '../models/clinic.ts'
-import { isSpecialistBusy } from '../availability.ts'
+import { isSpecialistBusy, isClosedDay, durationMs } from '../availability.ts'
 import { sendAppointmentStatusEmail, type AppointmentStatusEmail } from '../email.ts'
 
 const clean = (v: unknown) => typeof v === 'string' ? v.trim() : ''
@@ -16,7 +16,7 @@ export class ClinicService {
   constructor(patients: NocoDbDao, appointments: NocoDbDao, users: NocoDbDao, sendStatusEmail: (input: AppointmentStatusEmail) => Promise<boolean> = sendAppointmentStatusEmail) { this.patients = patients; this.appointments = appointments; this.users = users; this.sendStatusEmail = sendStatusEmail }
   // Avisa al paciente (si dejó correo) cuando recepción confirma o cancela su cita. Nunca lanza: la cita ya está guardada.
   private async notifyStatus(patientId: number, specialistId: number, when: unknown, status: string): Promise<boolean> {
-    if (status !== 'Confirmada' && status !== 'Cancelada') return false
+    if (status !== 'Confirmada' && status !== 'Cancelada' && status !== 'Reprogramada') return false
     try {
       const patient = await this.patients.get(patientId)
       const to = clean(patient?.fields.Correo).toLowerCase()
@@ -125,12 +125,33 @@ export class ClinicService {
     if (input.fechaHora !== undefined) { const d = new Date(input.fechaHora); if (Number.isNaN(d.getTime())) throw new Error('Fecha inválida.'); fields['Fecha y hora'] = d.toISOString() }
     if (input.duracionMinutos !== undefined) { if (!Number.isInteger(input.duracionMinutos) || input.duracionMinutos < 15 || input.duracionMinutos > 240) throw new Error('Duración inválida.'); fields.Duración = input.duracionMinutos * 60 }
     if (input.motivo !== undefined) { const v = clean(input.motivo); if (v.length < 3 || v.length > 300) throw new Error('Motivo inválido.'); fields.Motivo = v }
-    if (input.estado !== undefined) { if (!['Pendiente','Confirmada','Cancelada','Completada','En espera','Programada','No asistió'].includes(input.estado)) throw new Error('Estado inválido.'); fields.Estado = input.estado }
+    if (input.estado !== undefined) { if (!['Pendiente','Confirmada','Cancelada','Completada','En espera','Programada','No asistió','Reprogramada'].includes(input.estado)) throw new Error('Estado inválido.'); fields.Estado = input.estado }
     if (!Object.keys(fields).length) throw new Error('No hay campos para actualizar.')
+    // Reprogramación: la fecha/hora realmente cambia (se compara el instante, no el texto).
+    const newWhen = fields['Fecha y hora'] !== undefined ? new Date(String(fields['Fecha y hora'])).getTime() : NaN
+    const oldWhen = new Date(String(previousWhen)).getTime()
+    const rescheduled = Number.isFinite(newWhen) && newWhen !== oldWhen
+    const finalStatus = String(fields.Estado ?? previousStatus)
+    const scheduleChanged = rescheduled || fields.Especialista !== undefined || fields.Duración !== undefined
+    if (finalStatus !== 'Cancelada' && scheduleChanged) {
+      if (rescheduled) {
+        if (newWhen < Date.now() - 60000) throw new Error('La nueva fecha y hora no son válidas: ya pasaron.')
+        const limaDate = new Date(newWhen - 5 * 3600 * 1000).toISOString().slice(0, 10)
+        if (isClosedDay(limaDate)) throw new Error('La clínica no atiende los domingos. Elige otra fecha.')
+      }
+      const start = Number.isFinite(newWhen) ? newWhen : oldWhen
+      const duration = fields.Duración !== undefined ? Number(fields.Duración) * 1000 : durationMs(current)
+      const others = (await this.appointments.list()).filter(r => r.id !== id)
+      if (Number.isFinite(start) && isSpecialistBusy(others, specialistId, start, start + duration)) throw new Error('El especialista ya tiene una cita en ese horario.')
+    }
     await this.appointments.update(id, fields)
-    // Solo en el cambio real de estado: guardar de nuevo una cita ya confirmada no reenvía el correo.
+    // Solo en el cambio real de estado u horario: guardar de nuevo una cita sin cambios no reenvía el correo.
     const changed = fields.Estado !== undefined && fields.Estado !== previousStatus
-    const emailSent = changed ? await this.notifyStatus(patientId, specialistId, fields['Fecha y hora'] ?? previousWhen, String(fields.Estado)) : false
+    const emailSent = changed
+      ? await this.notifyStatus(patientId, specialistId, fields['Fecha y hora'] ?? previousWhen, String(fields.Estado))
+      : rescheduled && finalStatus !== 'Cancelada'
+        ? await this.notifyStatus(patientId, specialistId, fields['Fecha y hora'], 'Reprogramada')
+        : false
     return { id, ...fields, emailSent }
   }
   async deleteAppointment(id: number) { if (!positiveId(id)) throw new Error('Identificador inválido.'); if (!(await this.appointments.get(id))) throw new Error('Cita no encontrada.'); await this.appointments.delete(id); return { id, deleted: true } }
