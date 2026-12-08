@@ -109,12 +109,22 @@ export class ClinicService {
     return this.markAppointmentAttended(id, actor)
   }
   // El terapeuta solo edita sus citas y nunca puede cambiar el paciente ni el especialista.
-  async updateOwnAppointment(email: string, id: number, input: Partial<AppointmentInput>) {
+  async updateOwnAppointment(email: string, id: number, input: Partial<AppointmentInput>, actor?: { name: string; email: string; role: string }) {
     if (!positiveId(id)) throw new Error('Identificador de cita inválido.')
     const own = (await this.listAppointmentsForSpecialist(email)).some(r => Number(r.id) === id)
     if (!own) return null
-    if (input.estado !== undefined) throw new Error('Para registrar una atención utiliza la acción Registrar atendida.')
+    const current = await this.appointments.get(id)
+    if (!current) return null
+    // El formulario envía el estado actual incluso al editar otros datos.
+    // Solo debe bloquearse un cambio real de estado.
+    if (input.estado === 'Atendida' || input.estado === 'Completada') {
+      return this.markAppointmentAttended(id, actor || { name: email, email, role: 'therapist' })
+    }
+    const requestedStatus = input.estado
+    const currentStatus = String(current.fields.Estado || '')
     const { pacienteId: _p, especialistaId: _e, ...allowed } = input
+    if (requestedStatus === currentStatus) delete (allowed as any).estado
+    else if (requestedStatus !== undefined) throw new Error('El terapeuta no puede cambiar directamente el estado de la cita.')
     return this.updateAppointment(id, allowed)
   }
   async createAppointment(input: AppointmentInput) {

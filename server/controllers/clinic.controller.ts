@@ -41,7 +41,7 @@ export class ClinicController {
         // El fisioterapeuta consulta y edita SUS citas (vinculadas por el correo de su cuenta); no crea ni elimina.
         if (user.role === 'therapist' && method === 'GET' && !id) return response(200, { data: await this.service.listAppointmentsForSpecialist(user.email) })
         if (user.role === 'therapist' && method === 'PATCH' && id) {
-          const updated = await this.service.updateOwnAppointment(user.email, id, await request.json())
+          const updated = await this.service.updateOwnAppointment(user.email, id, await request.json(), user)
           return updated ? response(200, { data: updated }) : response(403, { error: 'Solo puedes editar tus propias citas.' })
         }
         if (!['admin','receptionist'].includes(user.role)) return response(403, { error: 'Los fisioterapeutas solo pueden consultar y editar sus propias citas.' })

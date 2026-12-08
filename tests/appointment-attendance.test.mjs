@@ -53,3 +53,11 @@ test('la API autoriza al terapeuta en su cita y a recepción como corrección au
   const forbiddenResponse = await controller.handle(req(), { email: 'x@test.pe', name: 'Invitado', role: 'patient' })
   assert.equal(forbiddenResponse.status, 403)
 })
+
+test('editar otros datos de una cita propia no falla porque el formulario reenvía el mismo estado', async () => {
+  const { service, appointments } = makeService('Confirmada')
+  const result = await service.updateOwnAppointment(therapist.email, 12, { estado: 'Confirmada', motivo: 'Terapia física' }, therapist)
+  assert.equal(result.id, 12)
+  assert.equal(appointments.rows[0].fields.Estado, 'Confirmada')
+  assert.equal(appointments.rows[0].fields.Motivo, 'Terapia física')
+})
