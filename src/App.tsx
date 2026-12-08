@@ -1614,7 +1614,7 @@ function AgendaPag({ data, setData, patients, doctorNames = [], readOnly = false
                   {porCerrar(a) && <button className="btn-secondary" style={{ padding:'5px 10px', fontSize:12, whiteSpace:'nowrap' }} onClick={() => marcarNoAsistio(a)}>No asistió</button>}
                   {a.status === 'Confirmada' && <button className="btn-secondary" style={{ padding:'5px 10px', fontSize:12, whiteSpace:'nowrap' }} onClick={() => marcarAtendida(a)}>✓ Atendida</button>}
                   {onOpenHistorial && <button className="btn-secondary" style={{ padding:'5px 10px', fontSize:12, whiteSpace:'nowrap' }} onClick={() => onOpenHistorial(a.patient)}>Historial</button>}
-                  <RowActions onEdit={() => setModal(a)} onDelete={readOnly ? undefined : () => setDeleting(a)} />
+                  {!readOnly && <RowActions onEdit={() => setModal(a)} onDelete={() => setDeleting(a)} />}
                 </div></td>
               </tr>
             ))}
@@ -2318,3 +2318,4 @@ export default function App() {
     </>
   )
 }
+
