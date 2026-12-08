@@ -265,7 +265,7 @@ function AppointmentForm({ initial, patientNames, doctorNames = [], onSave, onCl
     if (form.status === 'Reprogramada' && initial?.id && form.date === initial.date && form.time === initial.time) { window.alert('Para reprogramar, cambia la fecha o la hora de la cita.'); return }
     const name = form.patient
     const reprogramada = receptionistMode && !!initial?.id && (form.date !== initial.date || form.time !== initial.time)
-    onSave({ id: initial?.id ?? ++nextId, ...form, status: reprogramada ? 'Reprogramada' : form.status, email:initial?.email, phone:initial?.phone, status: form.status as AppointmentStatus, initials: getInitials(name), color: initial?.color ?? AVATAR_COLORS[nextId % AVATAR_COLORS.length] })
+    onSave({ id: initial?.id ?? ++nextId, ...form, status: (reprogramada ? 'Reprogramada' : form.status) as AppointmentStatus, email:initial?.email, phone:initial?.phone, initials: getInitials(name), color: initial?.color ?? AVATAR_COLORS[nextId % AVATAR_COLORS.length] })
     onClose()
   }
   return (
@@ -1472,7 +1472,11 @@ function AgendaPag({ data, setData, patients, doctorNames = [], role, readOnly =
   const save = (a: Appointment) => setData(d => a.id && d.find(x => x.id===a.id) ? d.map(x => x.id===a.id ? a : x) : [...d, a])
   const pendientes = readOnly ? [] : data.filter(a => a.status === 'En espera').sort((a, b) => `${a.date ?? ''}${a.time}`.localeCompare(`${b.date ?? ''}${b.time}`))
   const decidir = async (a: Appointment, status: 'Confirmada' | 'Cancelada') => {
-    if (status === 'Cancelada' && !window.confirm(`¿Cancelar la solicitud de ${a.patient}?${patientOf(a)?.email ? ' Se le avisará por correo.' : ''}`)) return
+    if (role !== 'admin') {
+      window.alert('Solo el administrador puede confirmar o cancelar citas.')
+      return
+    }
+    if (status === 'Cancelada' && !window.confirm(`¿Cancelar ${a.status === 'En espera' ? 'la solicitud' : 'la cita'} de ${a.patient}?${patientOf(a)?.email ? ' Se le avisará por correo.' : ''}`)) return
     try {
       await actualizarEstadoCitaPersistido(a, status)
       setData(d => d.map(x => x.id === a.id ? { ...x, status } : x))
@@ -1554,10 +1558,11 @@ function AgendaPag({ data, setData, patients, doctorNames = [], role, readOnly =
                 <td style={{ color:'#6b8c78' }}>{a.duration}</td>
                 <td><StatusBadge status={estadoVisible(a)} /></td>
                 <td><div style={{ display:'flex', alignItems:'center', gap:8, justifyContent:'flex-end', flexWrap:'wrap' }}>
-                  {porCerrar(a) && <button className="btn-secondary" style={{ padding:'5px 10px', fontSize:12, whiteSpace:'nowrap' }} onClick={() => marcarNoAsistio(a)}>No asistió</button>}
+                  {porCerrar(a) && role !== 'receptionist' && <button className="btn-secondary" style={{ padding:'5px 10px', fontSize:12, whiteSpace:'nowrap' }} onClick={() => marcarNoAsistio(a)}>No asistió</button>}
                   {role === 'therapist' && a.status === 'Confirmada' && <button className="btn-secondary" style={{ padding:'5px 10px', fontSize:12, whiteSpace:'nowrap' }} onClick={() => marcarAtendida(a)}>✓ Atendida</button>}
                   {onOpenHistorial && <button className="btn-secondary" style={{ padding:'5px 10px', fontSize:12, whiteSpace:'nowrap' }} onClick={() => onOpenHistorial(a.patient)}>Historial</button>}
                   {role !== 'therapist' && a.status !== 'Cancelada' && <button className="btn-secondary" style={{padding:'5px 10px',fontSize:12}} onClick={() => setModal(a)}>Reprogramar / Editar</button>}
+                  {role === 'admin' && a.status !== 'Cancelada' && <button className="btn-secondary" style={{padding:'5px 10px',fontSize:12, color:'#b91c1c', borderColor:'#fecaca'}} onClick={() => void decidir(a, 'Cancelada')}>Cancelar cita</button>}
                   {role === 'admin' && <RowActions onEdit={() => setModal(a)} onDelete={() => setDeleting(a)} />}
                 </div></td>
               </tr>
@@ -1568,7 +1573,7 @@ function AgendaPag({ data, setData, patients, doctorNames = [], role, readOnly =
       </Card>
       {modal && (
         <Modal title={modal==='add' ? 'Nueva cita' : 'Editar cita'} onClose={() => setModal(null)}>
-          <AppointmentForm initial={modal==='add' ? undefined : modal} patientNames={patientNames} doctorNames={doctorNames} onSave={save} onClose={() => setModal(null)} lockPeople={readOnly || role === 'receptionist'} receptionistMode={role === 'receptionist'} />
+          <AppointmentForm initial={modal==='add' ? undefined : modal} patientNames={patientNames} doctorNames={doctorNames} onSave={save} onClose={() => setModal(null)} lockPeople={readOnly || (role === 'receptionist' && modal !== 'add')} receptionistMode={role === 'receptionist'} />
         </Modal>
       )}
       {deleting && <ConfirmDelete label={`cita de ${deleting.patient} a las ${deleting.time}`} onConfirm={() => {
