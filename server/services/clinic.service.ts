@@ -87,11 +87,33 @@ export class ClinicService {
       .filter(r => linkId(r.fields.Especialista) === Number(me.id))
       .map(r => ({ id: r.id, ...r.fields }))
   }
+  // Registrar una atención deja constancia de quién la confirmó y cuándo.
+  // El campo 'Registro de atención' debe existir en la tabla Citas de NocoDB.
+  async markAppointmentAttended(id: number, actor: { name: string; email: string; role: string }) {
+    if (!positiveId(id)) throw new Error('Identificador de cita inválido.')
+    const current = await this.appointments.get(id)
+    if (!current) throw new Error('Cita no encontrada.')
+    const status = String(current.fields.Estado || '')
+    if (status === 'Atendida' || status === 'Completada') return { id, ...current.fields, alreadyAttended: true }
+    if (!['Confirmada', 'En espera'].includes(status)) throw new Error('Solo se puede registrar como atendida una cita confirmada o en espera.')
+    const attendedAt = new Date().toISOString()
+    const actorName = clean(actor.name) || clean(actor.email) || 'Usuario autorizado'
+    const audit = `${actorName} (${clean(actor.role)}) · ${clean(actor.email)} · ${attendedAt}`
+    await this.appointments.update(id, { Estado: 'Atendida', 'Registro de atención': audit })
+    return { id, Estado: 'Atendida', 'Registro de atención': audit, alreadyAttended: false }
+  }
+  async markOwnAppointmentAttended(email: string, id: number, actor: { name: string; email: string; role: string }) {
+    if (!positiveId(id)) throw new Error('Identificador de cita inválido.')
+    const own = (await this.listAppointmentsForSpecialist(email)).some(r => Number(r.id) === id)
+    if (!own) return null
+    return this.markAppointmentAttended(id, actor)
+  }
   // El terapeuta solo edita sus citas y nunca puede cambiar el paciente ni el especialista.
   async updateOwnAppointment(email: string, id: number, input: Partial<AppointmentInput>) {
     if (!positiveId(id)) throw new Error('Identificador de cita inválido.')
     const own = (await this.listAppointmentsForSpecialist(email)).some(r => Number(r.id) === id)
     if (!own) return null
+    if (input.estado !== undefined) throw new Error('Para registrar una atención utiliza la acción Registrar atendida.')
     const { pacienteId: _p, especialistaId: _e, ...allowed } = input
     return this.updateAppointment(id, allowed)
   }
@@ -118,6 +140,9 @@ export class ClinicService {
     if (!(await this.appointments.get(id))) throw new Error('Cita no encontrada.')
     const current = (await this.appointments.get(id))!.fields; const fields: Record<string, unknown> = {}
     const previousStatus = current.Estado; const previousWhen = current['Fecha y hora']
+    if (String(previousStatus) === 'Atendida' || String(previousStatus) === 'Completada') {
+      if (input.estado !== undefined && !['Atendida', 'Completada'].includes(input.estado)) throw new Error('Una cita atendida no puede volver a un estado anterior. Solicita una corrección al administrador.')
+    }
     const patientId = input.pacienteId ?? Number((current.Paciente as any)?.[0]?.id ?? current.Paciente)
     const specialistId = input.especialistaId ?? Number((current.Especialista as any)?.[0]?.id ?? current.Especialista)
     if (input.pacienteId !== undefined) { if (!(await this.patients.get(patientId))) throw new Error('Paciente inexistente.'); fields.Paciente = [{ id: patientId }] }

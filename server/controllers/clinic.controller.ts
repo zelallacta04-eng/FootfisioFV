@@ -24,6 +24,15 @@ export class ClinicController {
         if (method === 'DELETE' && id) return response(200, { data: await this.service.deletePatient(id) })
       }
       if (resource === 'appointments') {
+        // Registrar atención: terapeuta solo en sus citas; recepción/admin como corrección autorizada.
+        if (id && parts[2] === 'attend' && method === 'POST') {
+          if (user.role === 'therapist') {
+            const updated = await this.service.markOwnAppointmentAttended(user.email, id, user)
+            return updated ? response(200, { data: updated }) : response(403, { error: 'Solo puedes registrar la atención de tus propias citas.' })
+          }
+          if (['admin', 'receptionist'].includes(user.role)) return response(200, { data: await this.service.markAppointmentAttended(id, user) })
+          return response(403, { error: 'Tu perfil no tiene permiso para registrar atenciones.' })
+        }
         // Cierre automático de solicitudes vencidas (lo dispara el panel de recepción/administración al cargar).
         if (parts[1] === 'close-expired' && method === 'POST') {
           if (!['admin','receptionist'].includes(user.role)) return response(403, { error: 'Tu perfil no puede cerrar solicitudes vencidas.' })

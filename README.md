@@ -109,3 +109,7 @@ La administración puede crear cuentas desde **Usuarios → Añadir usuario**. A
 ### Recuperación de contraseña
 
 Para habilitar **¿Olvidaste tu contraseña?** en los accesos de terapeuta, recepcionista y administrador, crea la tabla `AuthPasswordResets` siguiendo `CONFIGURACION_USUARIOS_AUTH.md` y configura `AUTH_RESET_TABLE_ID`, `BREVO_API_KEY`, `MAIL_FROM_EMAIL` y `SITE_URL` como variables privadas del servidor. La función usa Brevo y NocoDB; no expongas sus claves en variables `VITE_`.
+
+## Registro y sincronización de atenciones
+
+Para habilitar el registro de quién marcó una cita como atendida, sigue los pasos de [CONFIGURACION_REGISTRO_ATENCION.md](./CONFIGURACION_REGISTRO_ATENCION.md) y crea la columna **Registro de atención** (tipo texto largo) en la tabla **Citas** de NocoDB.

@@ -1,6 +1,6 @@
 import ClinicalRecordsPage from './ClinicalRecordsPage'
 import { useState, useEffect, useRef } from 'react'
-import { cargarTodo, sincronizar, NOCODB_CONFIGURADO, type Modulo, actualizarEstadoCitaPersistido, eliminarCitaPersistida } from './services/nocodb'
+import { cargarTodo, sincronizar, NOCODB_CONFIGURADO, type Modulo, actualizarEstadoCitaPersistido, marcarCitaAtendidaPersistida, refrescarCitasPersistidas, eliminarCitaPersistida } from './services/nocodb'
 
 // ─── Types ─────────────────────────────────────────────────────────────────
 
@@ -12,7 +12,7 @@ type AppointmentStatus = 'Atendida' | 'Confirmada' | 'En espera' | 'Cancelada' |
 type PaymentStatus = 'Pagado' | 'Pendiente' | 'Vencido'
 type ActiveStatus = 'Activo' | 'Inactivo'
 
-interface Appointment { id: number; date?: string; time: string; duration: string; patient: string; email?: string; phone?: string; initials: string; color: string; treatment: string; doctor: string; status: AppointmentStatus; privacyAccepted?: boolean; website?: string; dni?: string }
+interface Appointment { id: number; date?: string; time: string; duration: string; patient: string; email?: string; phone?: string; initials: string; color: string; treatment: string; doctor: string; status: AppointmentStatus; attendedBy?: string; privacyAccepted?: boolean; website?: string; dni?: string }
 interface Patient { id: number; name: string; initials: string; color: string; age: number; phone: string; email: string; condition: string; doctor: string; status: ActiveStatus; lastVisit: string; dni?: string }
 interface Payment { id: number; patient: string; concept: string; amount: number; date: string; status: PaymentStatus; method: string }
 interface HistoryEntry { id: number; patient: string; date: string; diagnosis: string; treatment: string; doctor: string; session: number; notes: string }
@@ -1496,7 +1496,7 @@ function InicioPag({ appointments, onNav, role, pendingRequests = 0, urgentReque
 
 // ─── Agenda ────────────────────────────────────────────────────────────────
 
-function AgendaPag({ data, setData, patients, doctorNames = [], readOnly = false, onOpenHistorial }: { data: Appointment[]; setData: React.Dispatch<React.SetStateAction<Appointment[]>>; patients: Patient[]; doctorNames?: string[]; readOnly?: boolean; onOpenHistorial?: (patient: string) => void }) {
+function AgendaPag({ data, setData, patients, doctorNames = [], readOnly = false, role, onOpenHistorial }: { data: Appointment[]; setData: React.Dispatch<React.SetStateAction<Appointment[]>>; patients: Patient[]; doctorNames?: string[]; readOnly?: boolean; role: Role; onOpenHistorial?: (patient: string) => void }) {
   const [filter, setFilter] = useState('Todas')
   // El terapeuta abre la agenda en "Hoy"; recepción y administración ven todas las citas.
   const [periodo, setPeriodo] = useState<'Hoy' | 'Próximas' | 'Pasadas' | 'Todas'>(readOnly ? 'Hoy' : 'Todas')
@@ -1517,9 +1517,17 @@ function AgendaPag({ data, setData, patients, doctorNames = [], readOnly = false
     if (!window.confirm(`¿Registrar que ${a.patient} no asistió a su cita de las ${a.time}?`)) return
     setData(d => d.map(x => x.id === a.id ? { ...x, status: 'No asistió' } : x))
   }
-  const marcarAtendida = (a: Appointment) => {
-    if (!window.confirm(`¿Marcar la cita de ${a.patient} como atendida?`)) return
-    setData(d => d.map(x => x.id === a.id ? { ...x, status: 'Atendida' } : x))
+  const marcarAtendida = async (a: Appointment) => {
+    const mensaje = role === 'receptionist'
+      ? `¿Confirmas que ${a.patient} recibió su sesión? Esta acción quedará registrada como una corrección realizada por recepción.`
+      : `¿Confirmas que terminaste la sesión de ${a.patient}?`
+    if (!window.confirm(mensaje)) return
+    try {
+      await marcarCitaAtendidaPersistida(a.id)
+      setData(d => d.map(x => x.id === a.id ? { ...x, status: 'Atendida' } : x))
+    } catch (error) {
+      window.alert(`No se pudo registrar la atención: ${error instanceof Error ? error.message : 'Error de conexión'}`)
+    }
   }
   const exportarAgenda = () => descargarCSV(`agenda-${hoy}.csv`, [
     ['Fecha', 'Hora', 'Paciente', 'Teléfono', 'Tratamiento', 'Especialista', 'Duración', 'Estado'],
@@ -1609,10 +1617,10 @@ function AgendaPag({ data, setData, patients, doctorNames = [], readOnly = false
                 <td style={{ color:'#6b8c78' }}>{a.treatment}</td>
                 <td style={{ color:'#6b8c78' }}>{a.doctor}</td>
                 <td style={{ color:'#6b8c78' }}>{a.duration}</td>
-                <td><StatusBadge status={estadoVisible(a)} /></td>
+                <td><StatusBadge status={estadoVisible(a)} />{a.status === 'Atendida' && a.attendedBy && <div title={a.attendedBy} style={{ fontSize:10, color:'#718477', marginTop:4, maxWidth:180 }}>Por: {a.attendedBy.split(' · ')[0]}</div>}</td>
                 <td><div style={{ display:'flex', alignItems:'center', gap:8, justifyContent:'flex-end', flexWrap:'wrap' }}>
-                  {porCerrar(a) && <button className="btn-secondary" style={{ padding:'5px 10px', fontSize:12, whiteSpace:'nowrap' }} onClick={() => marcarNoAsistio(a)}>No asistió</button>}
-                  {a.status === 'Confirmada' && <button className="btn-secondary" style={{ padding:'5px 10px', fontSize:12, whiteSpace:'nowrap' }} onClick={() => marcarAtendida(a)}>✓ Atendida</button>}
+                  {!readOnly && porCerrar(a) && <button className="btn-secondary" style={{ padding:'5px 10px', fontSize:12, whiteSpace:'nowrap' }} onClick={() => marcarNoAsistio(a)}>No asistió</button>}
+                  {['Confirmada','En espera'].includes(a.status) && <button className="btn-secondary" style={{ padding:'5px 10px', fontSize:12, whiteSpace:'nowrap' }} onClick={() => void marcarAtendida(a)}>✓ Registrar atendida</button>}
                   {onOpenHistorial && <button className="btn-secondary" style={{ padding:'5px 10px', fontSize:12, whiteSpace:'nowrap' }} onClick={() => onOpenHistorial(a.patient)}>Historial</button>}
                   {!readOnly && <RowActions onEdit={() => setModal(a)} onDelete={() => setDeleting(a)} />}
                 </div></td>
@@ -2188,6 +2196,27 @@ export default function App() {
     return () => { activo = false }
   }, [isLoggedIn, userRole])
 
+  // Mantiene sincronizadas las agendas de recepción, administración y terapeutas.
+  useEffect(() => {
+    if (!isLoggedIn || !datosCargados || datosCargaError || !NOCODB_CONFIGURADO) return
+    let activo = true
+    const actualizarAgenda = async () => {
+      try {
+        const citas = await refrescarCitasPersistidas()
+        if (activo) setAppointments(citas as Appointment[])
+      } catch (error) {
+        console.warn('No se pudo actualizar la agenda en segundo plano:', error)
+      }
+    }
+    const interval = window.setInterval(actualizarAgenda, 10000)
+    window.addEventListener('focus', actualizarAgenda)
+    return () => {
+      activo = false
+      window.clearInterval(interval)
+      window.removeEventListener('focus', actualizarAgenda)
+    }
+  }, [isLoggedIn, datosCargados, datosCargaError, userRole])
+
   const guardar = <T extends { id: number }>(modulo: Modulo, items: T[], set: (f: (cur: T[]) => T[]) => void) => {
     sincronizar(modulo, items as any).then((mapa) => {
       if (mapa.size) set(cur => cur.map(i => mapa.has(i.id) ? { ...i, id: mapa.get(i.id)! } : i))
@@ -2261,7 +2290,7 @@ export default function App() {
   const pageContent: Record<Page, React.ReactNode> = {
     login: null,
     inicio: <InicioPag appointments={todayAppointments} onNav={setPage} role={userRole} pendingRequests={roleAppointments.filter(a => a.status === 'En espera').length} urgentRequests={urgentRequests} unclosedCount={roleAppointments.filter(a => porCerrar(a)).length} />,
-    agenda: <AgendaPag data={roleAppointments} setData={setAppointments} patients={patients} doctorNames={doctorNames} readOnly={userRole === 'therapist'} onOpenHistorial={userRole === 'receptionist' ? undefined : abrirHistorial} />,
+    agenda: <AgendaPag data={roleAppointments} setData={setAppointments} patients={patients} doctorNames={doctorNames} readOnly={userRole === 'therapist'} role={userRole} onOpenHistorial={userRole === 'receptionist' ? undefined : abrirHistorial} />,
     pacientes: <PacientesPag data={visiblePatients} setData={setPatients} doctorNames={doctorNames} readOnly={userRole === 'therapist'} />,
     historial: <ClinicalRecordsPage focusPatient={historialFoco} />,
     pagos: <PagosPag data={payments} setData={setPayments} patients={patients} />,

@@ -373,6 +373,30 @@ export async function actualizarEstadoCitaPersistido(cita: Item, estado: string)
   })
 }
 
+export async function marcarCitaAtendidaPersistida(id: number): Promise<void> {
+  const result = await clinicaRequest(`appointments/${id}/attend`, { method: 'POST' })
+  const known = remoto.appointments.get(id)
+  const fields = { ...(known?.fields || {}), Estado: 'Atendida', 'Registro de atención': result?.['Registro de atención'] || known?.fields?.['Registro de atención'] || '' }
+  const current = known ? { id, ...deFila.appointments(id, fields) } : null
+  if (current) {
+    const rowFields = aFila.appointments(current)
+    remoto.appointments.set(id, { hash: JSON.stringify(rowFields), fields: { ...fields, ...rowFields } })
+  }
+}
+
+// Refresca únicamente la agenda desde la API protegida para sincronizar sesiones abiertas.
+export async function refrescarCitasPersistidas(): Promise<Item[]> {
+  const rows: any[] = (await clinicaRequest('appointments')) || []
+  const items = rows.map(({ id, ...fields }) => deFila.appointments(Number(id), fields || {}))
+  for (const item of items) {
+    const previous = remoto.appointments.get(item.id)
+    const fields = { ...(previous?.fields || {}), Estado: item.status, 'Registro de atención': rows.find(r => Number(r.id) === item.id)?.['Registro de atención'] || previous?.fields?.['Registro de atención'] || '' }
+    const rowFields = aFila.appointments(item)
+    remoto.appointments.set(item.id, { hash: JSON.stringify(rowFields), fields: { ...fields, ...rowFields } })
+  }
+  return items
+}
+
 export async function eliminarCitaPersistida(id: number): Promise<void> {
   await clinicaRequest(`appointments/${id}`, { method: 'DELETE' })
   remoto.appointments.delete(id)
@@ -428,6 +452,7 @@ const deFila: Record<Modulo, (id: number, f: Fields) => Item> = {
       treatment: f.Motivo ?? '',
       doctor: etiquetaDoctor(esp),
       status: f.Estado === 'Completada' ? 'Atendida' : (f.Estado ?? 'Confirmada'),
+      attendedBy: f['Registro de atención'] ?? '',
     }
   },
 
