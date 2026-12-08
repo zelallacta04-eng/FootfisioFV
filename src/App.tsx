@@ -1,5 +1,5 @@
 import ClinicalRecordsPage from './ClinicalRecordsPage'
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { cargarTodo, sincronizar, NOCODB_CONFIGURADO, type Modulo, actualizarEstadoCitaPersistido, eliminarCitaPersistida } from './services/nocodb'
 
 // ─── Types ─────────────────────────────────────────────────────────────────
@@ -248,6 +248,8 @@ function ModalActions({ onClose, onSave, saveLabel = 'Guardar' }: { onClose: () 
   )
 }
 
+const SLOT_TIMES_UI = ['09:00', '10:30', '11:45', '14:00', '15:30', '17:00']
+
 // ─── Appointment Form ──────────────────────────────────────────────────────
 
 function AppointmentForm({ initial, patientNames, doctorNames = [], onSave, onClose, lockPeople = false, receptionistMode = false }: {
@@ -260,21 +262,76 @@ function AppointmentForm({ initial, patientNames, doctorNames = [], onSave, onCl
     doctor: initial?.doctor ?? doctorNames[0] ?? '', status: initial?.status ?? 'Confirmada' as AppointmentStatus,
   })
   const set = (k: string, v: string) => setForm(f => ({ ...f, [k]: v }))
+  // Horas fijas de la clínica (las mismas del formulario público). Las ocupadas se muestran tachadas.
+  const [slots, setSlots] = useState<{ time: string; available: boolean }[]>(SLOT_TIMES_UI.map(time => ({ time, available: true })))
+  const [slotsLoading, setSlotsLoading] = useState(false)
+  const [slotsError, setSlotsError] = useState('')
+  const [jumpNote, setJumpNote] = useState('')
+  const jumps = useRef(0)
+  // Si el día elegido está lleno, al crear o reprogramar se pasa solo al siguiente día con horas libres.
+  const autoJump = !initial?.id || form.status === 'Reprogramada'
+  useEffect(() => {
+    if (!form.date || !form.doctor) return
+    let active = true
+    setSlotsLoading(true); setSlotsError('')
+    fetch(`/api/public/availability?date=${encodeURIComponent(form.date)}&specialist=${encodeURIComponent(form.doctor)}`)
+      .then(async response => {
+        const body = await response.json().catch(() => ({}))
+        if (!response.ok) throw new Error(body.error || 'No se pudo consultar la disponibilidad.')
+        return body as { closed?: boolean; data?: { time: string; available: boolean }[] }
+      })
+      .then(body => {
+        if (!active) return
+        const own = (t: string) => Boolean(initial?.id && initial.date === form.date && initial.time === t)
+        const list = (body.data ?? []).map(sl => ({ time: sl.time, available: sl.available || own(sl.time) }))
+        if (autoJump && form.date >= limaToday() && !list.some(sl => sl.available) && jumps.current < 14) {
+          jumps.current++
+          const next = new Date(`${form.date}T12:00:00Z`)
+          next.setUTCDate(next.getUTCDate() + 1)
+          const nextDate = next.toISOString().slice(0, 10)
+          setJumpNote(`No quedaban horas libres el ${new Date(`${form.date}T12:00:00`).toLocaleDateString('es-PE', { day:'2-digit', month:'2-digit' })}: se pasó al siguiente día disponible.`)
+          setForm(fm => ({ ...fm, date: nextDate }))
+          return
+        }
+        setSlots(list); setSlotsLoading(false)
+        setForm(fm => (list.some(sl => sl.time === fm.time && sl.available) || (initial?.id && fm.date === initial.date && fm.time === initial.time)) ? fm : { ...fm, time: list.find(sl => sl.available)?.time ?? '' })
+      })
+      .catch(error => {
+        if (!active) return
+        setSlots(SLOT_TIMES_UI.map(time => ({ time, available: true })))
+        setSlotsError(`${error instanceof Error ? error.message : 'No se pudo consultar las horas ocupadas.'} Se validará al guardar.`)
+        setSlotsLoading(false)
+      })
+    return () => { active = false }
+  }, [form.date, form.doctor])
   const handleSave = () => {
     if (!form.patient || !form.treatment || !form.doctor) return
+    if (!form.time) { window.alert('No hay una hora libre elegida. Escoge otra fecha.'); return }
     if (form.status === 'Reprogramada' && initial?.id && form.date === initial.date && form.time === initial.time) { window.alert('Para reprogramar, cambia la fecha o la hora de la cita.'); return }
     const name = form.patient
     const reprogramada = receptionistMode && !!initial?.id && (form.date !== initial.date || form.time !== initial.time)
-    onSave({ id: initial?.id ?? ++nextId, ...form, status: (reprogramada ? 'Reprogramada' : form.status) as AppointmentStatus, email:initial?.email, phone:initial?.phone, initials: getInitials(name), color: initial?.color ?? AVATAR_COLORS[nextId % AVATAR_COLORS.length] })
+    onSave({ id: initial?.id ?? ++nextId, ...form, email:initial?.email, phone:initial?.phone, status: (reprogramada ? 'Reprogramada' : form.status) as AppointmentStatus, initials: getInitials(name), color: initial?.color ?? AVATAR_COLORS[nextId % AVATAR_COLORS.length] })
     onClose()
   }
   return (
     <>
       <div style={{ display:'flex', flexDirection:'column', gap:16 }}>
-        <FormRow>
-          <FormField label="Fecha"><input type="date" value={form.date} onChange={e => set('date', e.target.value)} /></FormField>
-          <FormField label="Hora"><input type="time" value={form.time} onChange={e => set('time', e.target.value)} /></FormField>
-        </FormRow>
+        <FormField label="Fecha"><input type="date" value={form.date} onChange={e => { jumps.current = 0; setJumpNote(''); set('date', e.target.value) }} /></FormField>
+        <FormField label="Hora">
+          <div role="radiogroup" aria-busy={slotsLoading} style={{ display:'grid', gridTemplateColumns:'repeat(3, 1fr)', gap:8 }}>
+            {slots.map(slot => {
+              const selected = form.time === slot.time
+              return <button key={slot.time} type="button" role="radio" aria-checked={selected} disabled={!slot.available || slotsLoading}
+                onClick={() => set('time', slot.time)} title={slot.available ? undefined : 'Horario ocupado'}
+                style={{ padding:'10px 0', borderRadius:10, fontSize:14, fontWeight:600, cursor:slot.available ? 'pointer' : 'not-allowed', fontFamily:'Inter',
+                  border:`1.5px solid ${selected ? '#2d6a4f' : '#d5e3da'}`, background:selected ? '#2d6a4f' : slot.available ? 'white' : '#f1f5f2',
+                  color:selected ? 'white' : slot.available ? '#162d20' : '#8a9d92', textDecoration:slot.available ? 'none' : 'line-through', opacity:slotsLoading ? 0.6 : 1 }}>{slot.time}</button>
+            })}
+          </div>
+          <p aria-live="polite" style={{ margin:'6px 0 0', fontSize:12, color: slotsError ? '#b91c1c' : jumpNote ? '#92400e' : '#4f6b5b' }}>
+            {slotsLoading ? 'Consultando horas disponibles…' : slotsError || jumpNote || (slots.length > 0 && !slots.some(sl => sl.available) ? 'No quedan horas libres ese día. Prueba con otra fecha.' : 'Las horas tachadas ya están ocupadas.')}
+          </p>
+        </FormField>
         <FormRow>
           <FormField label="Duración">
             <select value={form.duration} onChange={e => set('duration', e.target.value)}>
@@ -357,7 +414,7 @@ function PatientForm({ initial, doctorNames = [], onSave, onClose }: {
             </select>
           </FormField>
           <FormField label="Estado">
-            <select value={form.status}  onChange={e => set('status', e.target.value)}>
+            <select value={form.status} onChange={e => set('status', e.target.value)}>
               {(['Activo','Inactivo'] as ActiveStatus[]).map(s => <option key={s}>{s}</option>)}
             </select>
           </FormField>
@@ -453,7 +510,7 @@ function PaymentForm({ initial, patientNames, onSave, onClose }: {
             </select>
           </FormField>
           <FormField label="Estado">
-            <select value={form.status}  onChange={e => set('status', e.target.value)}>
+            <select value={form.status} onChange={e => set('status', e.target.value)}>
               {(['Pagado','Pendiente','Vencido'] as PaymentStatus[]).map(s => <option key={s}>{s}</option>)}
             </select>
           </FormField>
@@ -512,7 +569,7 @@ function UserForm({ initial, onSave, onClose }: {
         </FormRow>
         {!initial?.id && <FormField label="Contraseña inicial (mínimo 12 caracteres)"><input type="password" value={form.password} onChange={e => set('password', e.target.value)} autoComplete="new-password" minLength={12} placeholder="Crea una contraseña segura" /></FormField>}
         <FormField label="Estado">
-          <select value={form.status}  onChange={e => set('status', e.target.value)}>
+          <select value={form.status} onChange={e => set('status', e.target.value)}>
             {(['Activo','Inactivo'] as ActiveStatus[]).map(s => <option key={s}>{s}</option>)}
           </select>
         </FormField>
@@ -563,7 +620,7 @@ function SequenceForm({ initial, onSave, onClose }: {
         <FormRow>
           <FormField label="Nº de ejercicios"><input type="number" value={form.exercises} onChange={e => set('exercises', e.target.value)} min="1" /></FormField>
           <FormField label="Estado">
-            <select value={form.status}  onChange={e => set('status', e.target.value)}>
+            <select value={form.status} onChange={e => set('status', e.target.value)}>
               {(['Activo','Inactivo'] as ActiveStatus[]).map(s => <option key={s}>{s}</option>)}
             </select>
           </FormField>
@@ -1443,7 +1500,7 @@ function InicioPag({ appointments, onNav, role, pendingRequests = 0, urgentReque
 function AgendaPag({ data, setData, patients, doctorNames = [], role, readOnly = false, onOpenHistorial }: { data: Appointment[]; setData: React.Dispatch<React.SetStateAction<Appointment[]>>; patients: Patient[]; doctorNames?: string[]; role: Role; readOnly?: boolean; onOpenHistorial?: (patient: string) => void }) {
   const [filter, setFilter] = useState('Todas')
   // El terapeuta abre la agenda en "Hoy"; recepción y administración ven todas las citas.
-  const [periodo, setPeriodo] = useState<'Hoy' | 'Próximas' | 'Historial' | 'Todas'>(readOnly ? 'Hoy' : 'Todas')
+  const [periodo, setPeriodo] = useState<'Hoy' | 'Próximas' | 'Pasadas' | 'Todas'>(readOnly ? 'Hoy' : 'Todas')
   const [modal, setModal] = useState<null | 'add' | Appointment>(null)
   const [deleting, setDeleting] = useState<Appointment | null>(null)
   const patientNames = patients.map(p => p.name)
@@ -1455,9 +1512,10 @@ function AgendaPag({ data, setData, patients, doctorNames = [], role, readOnly =
   const filtered = data
     .filter(a => filter === 'Todas' || estadoVisible(a) === filter)
     .filter(enPeriodo)
-    .sort((a, b) => `${a.date || hoy}${a.time}`.localeCompare(`${b.date || hoy}${b.time}`) * (periodo === 'Historial' ? -1 : 1))
+    .sort((a, b) => `${a.date || hoy}${a.time}`.localeCompare(`${b.date || hoy}${b.time}`) * (periodo === 'Pasadas' ? -1 : 1))
   const sinCerrar = data.filter(a => porCerrar(a)).length
   const marcarNoAsistio = (a: Appointment) => {
+    if (role === 'receptionist') return
     if (!window.confirm(`¿Registrar que ${a.patient} no asistió a su cita de las ${a.time}?`)) return
     setData(d => d.map(x => x.id === a.id ? { ...x, status: 'No asistió' } : x))
   }
@@ -1470,18 +1528,11 @@ function AgendaPag({ data, setData, patients, doctorNames = [], role, readOnly =
     ...filtered.map(a => [a.date || hoy, a.time, a.patient, a.phone || '', a.treatment, a.doctor, a.duration, a.status]),
   ])
   const save = (a: Appointment) => setData(d => a.id && d.find(x => x.id===a.id) ? d.map(x => x.id===a.id ? a : x) : [...d, a])
-  const pendientes = readOnly ? [] : data.filter(a => a.status === 'En espera').sort((a, b) => `${a.date ?? ''}${a.time}`.localeCompare(`${b.date ?? ''}${b.time}`))
+  const pendientes = role === 'therapist' ? [] : data.filter(a => a.status === 'En espera').sort((a, b) => `${a.date ?? ''}${a.time}`.localeCompare(`${b.date ?? ''}${b.time}`))
   const decidir = async (a: Appointment, status: 'Confirmada' | 'Cancelada') => {
-    // Administrador y recepción pueden confirmar; solo administrador puede cancelar.
-    if (status === 'Confirmada' && role !== 'admin' && role !== 'receptionist') {
-      window.alert('No tienes permiso para confirmar citas.')
-      return
-    }
-    if (status === 'Cancelada' && role !== 'admin') {
-      window.alert('Solo el administrador puede cancelar citas.')
-      return
-    }
-    if (status === 'Cancelada' && !window.confirm(`¿Cancelar ${a.status === 'En espera' ? 'la solicitud' : 'la cita'} de ${a.patient}?${patientOf(a)?.email ? ' Se le avisará por correo.' : ''}`)) return
+    if (status === 'Confirmada' && role !== 'admin' && role !== 'receptionist') { window.alert('No tienes permiso para confirmar citas.'); return }
+    if (status === 'Cancelada' && role !== 'admin') { window.alert('Solo el administrador puede cancelar citas.'); return }
+    if (status === 'Cancelada' && !window.confirm(`¿Cancelar la solicitud de ${a.patient}?${patientOf(a)?.email ? ' Se le avisará por correo.' : ''}`)) return
     try {
       await actualizarEstadoCitaPersistido(a, status)
       setData(d => d.map(x => x.id === a.id ? { ...x, status } : x))
@@ -1541,7 +1592,7 @@ function AgendaPag({ data, setData, patients, doctorNames = [], role, readOnly =
       )}
       <Card>
         <div style={{ display:'flex', gap:8, marginBottom:12, flexWrap:'wrap', alignItems:'center' }}>
-          {(['Hoy','Próximas','Historial','Todas'] as const).map(pr => (
+          {(['Hoy','Próximas','Pasadas','Todas'] as const).map(pr => (
             <button key={pr} onClick={() => setPeriodo(pr)} style={{ padding:'7px 16px', borderRadius:8, border:periodo===pr?'1.5px solid #2d6a4f':'1.5px solid #e2ebe5', background:periodo===pr?'#e8f5ee':'white', color:periodo===pr?'#2d6a4f':'#6b8c78', fontFamily:'Inter', fontSize:13, fontWeight:periodo===pr?700:500, cursor:'pointer' }}>{pr}</button>
           ))}
           {!readOnly && <button className="btn-secondary" style={{ marginLeft:'auto', padding:'7px 14px', fontSize:13 }} onClick={exportarAgenda} disabled={filtered.length === 0}>Exportar a Excel (CSV)</button>}
@@ -1568,7 +1619,7 @@ function AgendaPag({ data, setData, patients, doctorNames = [], role, readOnly =
                   {role === 'therapist' && a.status === 'Confirmada' && <button className="btn-secondary" style={{ padding:'5px 10px', fontSize:12, whiteSpace:'nowrap' }} onClick={() => marcarAtendida(a)}>✓ Atendida</button>}
                   {onOpenHistorial && <button className="btn-secondary" style={{ padding:'5px 10px', fontSize:12, whiteSpace:'nowrap' }} onClick={() => onOpenHistorial(a.patient)}>Historial</button>}
                   {role !== 'therapist' && a.status !== 'Cancelada' && <button className="btn-secondary" style={{padding:'5px 10px',fontSize:12}} onClick={() => setModal(a)}>Reprogramar / Editar</button>}
-                  {role === 'admin' && a.status !== 'Cancelada' && <button className="btn-secondary" style={{padding:'5px 10px',fontSize:12, color:'#b91c1c', borderColor:'#fecaca'}} onClick={() => void decidir(a, 'Cancelada')}>Cancelar cita</button>}
+                  {role === 'admin' && a.status !== 'Cancelada' && <button className="btn-secondary" style={{padding:'5px 10px',fontSize:12,color:'#b91c1c',borderColor:'#fecaca'}} onClick={() => void decidir(a, 'Cancelada')}>Cancelar cita</button>}
                   {role === 'admin' && <RowActions onEdit={() => setModal(a)} onDelete={() => setDeleting(a)} />}
                 </div></td>
               </tr>
