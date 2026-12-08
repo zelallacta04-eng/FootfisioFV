@@ -5,7 +5,7 @@ type Row = { id: number; fields: Record<string, unknown> }
 
 export const SLOT_TIMES = ['09:00', '10:30', '11:45', '14:00', '15:30', '17:00']
 export const DEFAULT_DURATION_SECONDS = 3000 // 50 minutos
-export const MIN_NOTICE_MS = 30 * 60 * 1000
+export const MIN_NOTICE_MS = 15 * 60 * 1000
 const CLINIC_UTC_OFFSET = '-05:00'
 
 export const slotStart = (date: string, time: string) => new Date(`${date}T${time}:00${CLINIC_UTC_OFFSET}`)
