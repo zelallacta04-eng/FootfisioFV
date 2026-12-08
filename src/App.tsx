@@ -1472,8 +1472,13 @@ function AgendaPag({ data, setData, patients, doctorNames = [], role, readOnly =
   const save = (a: Appointment) => setData(d => a.id && d.find(x => x.id===a.id) ? d.map(x => x.id===a.id ? a : x) : [...d, a])
   const pendientes = readOnly ? [] : data.filter(a => a.status === 'En espera').sort((a, b) => `${a.date ?? ''}${a.time}`.localeCompare(`${b.date ?? ''}${b.time}`))
   const decidir = async (a: Appointment, status: 'Confirmada' | 'Cancelada') => {
-    if (role !== 'admin') {
-      window.alert('Solo el administrador puede confirmar o cancelar citas.')
+    // Administrador y recepción pueden confirmar; solo administrador puede cancelar.
+    if (status === 'Confirmada' && role !== 'admin' && role !== 'receptionist') {
+      window.alert('No tienes permiso para confirmar citas.')
+      return
+    }
+    if (status === 'Cancelada' && role !== 'admin') {
+      window.alert('Solo el administrador puede cancelar citas.')
       return
     }
     if (status === 'Cancelada' && !window.confirm(`¿Cancelar ${a.status === 'En espera' ? 'la solicitud' : 'la cita'} de ${a.patient}?${patientOf(a)?.email ? ' Se le avisará por correo.' : ''}`)) return
@@ -1502,7 +1507,7 @@ function AgendaPag({ data, setData, patients, doctorNames = [], role, readOnly =
               <h4 style={{ fontFamily:'Instrument Sans', fontWeight:700, fontSize:17, color:'#162d20', margin:0 }}>Solicitudes por confirmar</h4>
               <span style={{ background:'#fef3c7', color:'#92400e', fontSize:12, fontWeight:700, padding:'3px 10px', borderRadius:20 }}>{pendientes.length}</span>
             </div>
-            <p style={{ fontSize:12, color:'#6b8c78', margin:'0 0 16px' }}>Llama o escribe al paciente y confirma. Si dejó correo, se le avisa automáticamente al confirmar o cancelar.</p>
+            <p style={{ fontSize:12, color:'#6b8c78', margin:'0 0 16px' }}>Llama o escribe al paciente y confirma la solicitud. Si dejó correo, se le avisará al confirmar. Las cancelaciones corresponden al administrador.</p>
             <div style={{ display:'grid', gap:10 }}>
               {pendientes.map(a => {
                 const patient = patientOf(a)
@@ -1524,7 +1529,8 @@ function AgendaPag({ data, setData, patients, doctorNames = [], role, readOnly =
                       </div>
                     </div>
                     <div style={{ display:'flex', gap:8 }}>
-                      {role === 'admin' ? <><button className="btn-primary" onClick={() => decidir(a, 'Confirmada')}>Confirmar</button><button className="btn-secondary" onClick={() => decidir(a, 'Cancelada')}>Cancelar solicitud</button></> : <span style={{fontSize:12,color:'#92400e'}}>Pendiente de revisión del administrador</span>}
+                      {(role === 'admin' || role === 'receptionist') && <button className="btn-primary" onClick={() => decidir(a, 'Confirmada')}>Confirmar</button>}
+                      {role === 'admin' && <button className="btn-secondary" onClick={() => decidir(a, 'Cancelada')}>Cancelar solicitud</button>}
                     </div>
                   </div>
                 )
